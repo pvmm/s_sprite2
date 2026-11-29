@@ -1,0 +1,121 @@
+# MSXgl Sprite2 — Dual SAT Sprite Priority Test
+
+A small MSX2/SCREEN5 experiment for [MSXgl](https://github.com/aoineko-fr/MSXgl) that demonstrates sprite priority flipping by switching between two Sprite Attribute Tables (SATs). It is intended to mimic the sprite flickering behavior commonly used on MSX1, but applied to MSX2 sprites.
+
+The idea: keep two VRAM SATs with opposite sprite ordering. SAT1 uses normal priority (lower sprite number in front), while SAT2 mirrors sprite positions using `rev = 31 - sprite_no`. Alternating the active SAT every frame flips sprite priority without rewriting sprite patterns or colors.
+
+## What it does
+
+The sample ROM (`s_sprite2.c`) initializes SCREEN5, places a single 16x16 sprite at `(120, 98)`, and alternates between `Sprite2_UseSAT1()` and `Sprite2_UseSAT2()` every VBlank. Press **ESC** to exit.
+
+With a single sprite the visual result is static; the project is intended as a base for testing overlapping-sprite priority behavior.
+
+## Repository layout
+
+| File | Description |
+|------|-------------|
+| `s_sprite2.c` | SCREEN5 ROM sample |
+| `sprite2.h` | Sprite2 API declarations and VRAM layout constants |
+| `sprite2.c` | Sprite2 API implementation |
+| `project_config.js` | MSXgl project configuration |
+| `msxgl_config.h` | MSXgl library configuration |
+| `build.sh` / `build.bat` | Build scripts |
+
+## Build
+
+This project is meant to live inside an MSXgl workspace (it uses `../../engine/script/js/build.js`).
+
+```bash
+cd projects/s_sprite2
+bash build.sh
+```
+
+Output:
+
+- `out/s_sprite2.rom` — 32 KB ROM
+- `emul/rom/s_sprite2.rom` — deployed copy for emulator use
+
+Target: **ROM_32K**, **MSX2** (SCREEN5 / V9938 sprite mode 2).
+
+## API
+
+```c
+typedef struct SAT_Sprite
+{
+    u8 y;       // Y coordinate (216 disables lower-priority sprites in SM2)
+    u8 x;       // X coordinate
+    u8 pattern; // Pattern index
+    u8 unused;  // Unused in SM2 (color comes from sprite color table)
+} SAT_Sprite;
+
+void Sprite2_Reset(void);
+void Sprite2_SetSAT(SAT_Sprite* sat);
+
+void Sprite2_SetColorTable(u8* address);
+void Sprite2_SetPatternTable(u8* address);
+
+void Sprite2_HideSprite(u8 sprite_no);
+void Sprite2_HideSprites(u8 sprite_no, u8 count);
+
+void Sprite2_SetSprite(u8 sprite_no);
+void Sprite2_SetSprites(u8 sprite_no, u8 count);
+
+void Sprite2_SetColor(u8 sprite_no);
+void Sprite2_SetColors(u8 sprite_no, u8 count);
+
+void Sprite2_SetPattern(u8 pattern_no);
+void Sprite2_SetPatterns(u8 pattern_no, u8 count);
+
+void Sprite2_MirrorSAT(void);
+void Sprite2_UseSAT1(void);
+void Sprite2_UseSAT2(void);
+```
+
+### Behavior
+
+- **`Sprite2_Reset()`** — Sets first sprite Y=216 in both VRAM SATs. In SM2 this disables that sprite and all lower-priority sprites.
+- **`Sprite2_SetSAT(sat)`** — Registers back-to-back RAM SAT buffers: SAT1 at `sat[0..31]`, SAT2 at `sat[32..63]`.
+- **`Sprite2_SetColorTable(address)`** — Registers RAM sprite color table (32 sprites × `SPRITE2_COLOR_SIZE` bytes).
+- **`Sprite2_SetPatternTable(address)`** — Registers RAM sprite pattern table (`pattern_no × SPRITE2_PATTERN_SIZE` bytes).
+- **`Sprite2_HideSprite/HideSprites`** — Writes Y=213 to VRAM SAT1 slot `sprite_no` and VRAM SAT2 slot `31 - sprite_no`.
+- **`Sprite2_SetSprite/SetSprites`** — Copies RAM SAT1 entry `n` to VRAM SAT1 slot `n` and VRAM SAT2 slot `31 - n`.
+- **`Sprite2_SetColor/SetColors`** — Copies RAM color block for sprite `n` to VRAM color table 1 slot `n` and VRAM color table 2 slot `31 - n`.
+- **`Sprite2_SetPattern/SetPatterns`** — Copies RAM pattern data to the VRAM sprite pattern table. The pattern table is shared (not SAT-relative).
+- **`Sprite2_MirrorSAT()`** — Builds RAM SAT2 as the reverse of RAM SAT1: `SAT2[31-i] = SAT1[i]`.
+- **`Sprite2_UseSAT1/UseSAT2()`** — Selects the active VRAM SAT by updating VDP R#5/R#11 and MSXgl internal SAT/color pointers.
+
+## Memory layout
+
+### RAM
+
+- **SAT buffer**: 2 × 32 × 4 bytes = 256 bytes, back-to-back.
+- **Color buffer**: 32 × 16 bytes = 512 bytes for 16x16 SM2 sprites.
+- **Pattern buffer**: depends on pattern count; 32 bytes per 16x16 pattern.
+
+### VRAM (SCREEN5)
+
+| Address | Size | Usage |
+|---------|------|-------|
+| `0x17000` | 2 KB | Sprite pattern table |
+| `0x17800` | 512 B | Sprite color table 1 (`SAT1 - 0x200`) |
+| `0x17A00` | 128 B | Sprite Attribute Table 1 |
+| `0x17C00` | 512 B | Sprite color table 2 (`SAT2 - 0x200`) |
+| `0x17E00` | 128 B | Sprite Attribute Table 2 |
+
+## Important notes
+
+- **Reverse index**: The implementation uses `31 - sprite_no` (0-based).
+- **SAT-tied color table**: On V9938 sprite mode 2, the sprite color table base is tied to SAT at `SAT - 0x200`. MSXgl's `VDP_SetSpriteAttributeTable()` reflects this behavior. Because each SAT has its own implied color table, sprite colors must be duplicated/initialized in both color table regions.
+- **Pattern table is shared**: Sprite pattern generator table is not SAT-relative; pattern copies are written once to the configured VRAM pattern table.
+- **Bounds**: Sprite/color functions ignore out-of-range sprite indexes (`>= 32`); range functions clamp at 32.
+- **8x8 sprites**: 8x8 sprites were considered, but they are rarely used and offer no practical advantage here, especially given the VDP limit of 8 sprites per scanline.
+- **Sprite flickering**: This sprite management approach is intended to help work around the 8-sprites-per-scanline limit by flickering/alternating sprite sets, allowing up to 16 sprites to be perceived on a line.
+- **Combined sprites limitation**: The API does not handle combined sprites. Combined sprites are multiple hardware sprites placed at the same position to form a single visual object (for example, to add colors/details or use MSX2 OR-color/CC mode). If a single sprite that is part of a combined sprite set is overwritten, it may unintentionally combine with the remaining sprite elements. Programmers must be aware of combined sprites and track how many sprites make up each combined sprite.
+
+## TODO
+
+- [ ] Implement performance-critical functions in SDASZ80 assembly.
+
+## License
+
+This sample follows the licensing terms of the surrounding [MSXgl](https://github.com/aoineko-fr/MSXgl) project unless noted otherwise.
