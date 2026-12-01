@@ -9,7 +9,10 @@
 #include "msxgl.h"
 #include "bios.h"
 #include "vdp.h"
+#include "keyboard.h"
+#include "print.h"
 #include "sprite2.h"
+#include "font/font_mgl_sample6.h"
 
 //-----------------------------------------------------------------------------
 // DEFINES
@@ -19,6 +22,8 @@
 #define SPRITE_Y				98
 #define SPRITE_PATTERN			0
 #define SPRITE_COLOR			0x0F
+#define SPRITE_MOVE_STEP		1
+#define SPRITE_MAX				SPRITE2_SAT_COUNT
 
 //-----------------------------------------------------------------------------
 // DATA
@@ -69,10 +74,12 @@ static const u8 g_SpritePattern[SPRITE2_PATTERN_SIZE] =
 // GLOBALS
 //-----------------------------------------------------------------------------
 
-SAT_Sprite g_SAT[SPRITE2_SAT_COUNT * 2];		// Back-to-back: SAT1 then SAT2
+static SAT_Sprite g_SAT[SPRITE2_SAT_COUNT * 2];		// Back-to-back: SAT1 then SAT2
 static u8 g_SpriteColor[SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE];
 static u8 g_SpritePatternTable[SPRITE2_PATTERN_SIZE];
 static u8 g_VBlank;
+static u8 g_CurrentSprite;
+static u8 g_SpriteCount;
 
 //-----------------------------------------------------------------------------
 // HELPERS
@@ -88,6 +95,42 @@ static void WaitVBlank()
 {
 	while (g_VBlank == 0) {}
 	g_VBlank = 0;
+}
+
+static void DrawUI()
+{
+	Print_SetColor(0xF, 0x4);
+	Print_DrawTextAt(8, 8,   "Dual SAT Sprite2 Test");
+	Print_DrawTextAt(8, 24,  "Arrows: move current sprite");
+	Print_DrawTextAt(8, 32,  "N: create new sprite");
+	Print_DrawTextAt(8, 40,  "A: next sprite");
+	Print_DrawTextAt(8, 48,  "Z: previous sprite");
+	Print_DrawTextAt(8, 56,  "ESC: exit");
+}
+
+static void DrawStatus()
+{
+	Print_SetColor(0xF, 0x4);
+	Print_DrawTextAt(8, 72,  "Current sprite:   ");
+	Print_DrawTextAt(128, 72, "   ");
+	Print_DrawIntAt(128, 72, g_CurrentSprite);
+	Print_DrawTextAt(8, 80,  "Sprite count:     ");
+	Print_DrawTextAt(128, 80, "   ");
+	Print_DrawIntAt(128, 80, g_SpriteCount);
+	Print_DrawTextAt(8, 88,  "X:      Y:      ");
+	Print_DrawTextAt(24, 88, "    ");
+	Print_DrawIntAt(24, 88, g_SAT[g_CurrentSprite].x);
+	Print_DrawTextAt(72, 88, "    ");
+	Print_DrawIntAt(72, 88, g_SAT[g_CurrentSprite].y);
+}
+
+static void CreateSprite(u8 idx)
+{
+	g_SAT[idx].y = (u8)(SPRITE_Y + (idx * 4));
+	g_SAT[idx].x = (u8)(SPRITE_X + (idx * 4));
+	g_SAT[idx].pattern = SPRITE_PATTERN;
+	g_SAT[idx].unused = 0;
+	Sprite2_SetSprite(idx);
 }
 
 //-----------------------------------------------------------------------------
@@ -135,41 +178,103 @@ void main()
 	Sprite2_SetSAT(g_SAT);
 	Sprite2_SetColorTable(g_SpriteColor);
 	Sprite2_SetPatternTable(g_SpritePatternTable);
-	Sprite2_UseSAT1();
-
-	// Reset both VRAM SATs and upload sprite data
-	//Sprite2_Reset();
-	// Move pattern to Sprite Pattern Table in VRAM
-	Sprite2_SetPattern(SPRITE_PATTERN);
-	// Move the colors of a sprite number to VRAM
-	Sprite2_SetColors(0, SPRITE2_SAT_COUNT);
 
 	// Set all sprites to y=213
 	Sprite2_HideAllSprites();
 
-	// Place sprite 0 at (120, 98)
-	g_SAT[0].y = SPRITE_Y;
-	g_SAT[0].x = SPRITE_X;
-	g_SAT[0].pattern = SPRITE_PATTERN;
-	g_SAT[0].unused = 0;
-	Sprite2_SetSprite(0);
-	DEBUG_BREAK();
+	// Reset both VRAM SATs and upload sprite data
+	Sprite2_SetPattern(SPRITE_PATTERN);
+	Sprite2_SetColors(0, SPRITE2_SAT_COUNT);
+
+	// Create initial sprite
+	g_CurrentSprite = 0;
+	g_SpriteCount = 1;
+	CreateSprite(0);
+
+	Sprite2_UseSAT1();
+
+	// Setup print
+	Print_SetBitmapFont(g_Font_MGL_Sample6);
+	DrawUI();
+	DrawStatus();
 
 	// VBlank hook
 	g_VBlank = 0;
 	BIOS_SetHookCallback(H_TIMI, VBlankHook);
 
-	// Main loop: alternate SAT every other frame
+	// Main loop
 	u8 frame = 0;
 	while (TRUE)
 	{
 		WaitVBlank();
-		/*
+		Keyboard_Update();
+
+		bool changed = FALSE;
+
+		// Move current sprite
+		if (Keyboard_IsKeyPressed(KEY_LEFT))
+		{
+			g_SAT[g_CurrentSprite].x -= SPRITE_MOVE_STEP;
+			changed = TRUE;
+		}
+		if (Keyboard_IsKeyPressed(KEY_RIGHT))
+		{
+			g_SAT[g_CurrentSprite].x += SPRITE_MOVE_STEP;
+			changed = TRUE;
+		}
+		if (Keyboard_IsKeyPressed(KEY_UP))
+		{
+			g_SAT[g_CurrentSprite].y -= SPRITE_MOVE_STEP;
+			changed = TRUE;
+		}
+		if (Keyboard_IsKeyPressed(KEY_DOWN))
+		{
+			g_SAT[g_CurrentSprite].y += SPRITE_MOVE_STEP;
+			changed = TRUE;
+		}
+
+		// Create new sprite
+		if (Keyboard_IsKeyPushed(KEY_N))
+		{
+			if (g_SpriteCount < SPRITE_MAX)
+			{
+				g_CurrentSprite = g_SpriteCount;
+				CreateSprite(g_CurrentSprite);
+				g_SpriteCount++;
+				changed = TRUE;
+			}
+		}
+
+		// Select next sprite
+		if (Keyboard_IsKeyPushed(KEY_A))
+		{
+			g_CurrentSprite++;
+			if (g_CurrentSprite >= g_SpriteCount)
+				g_CurrentSprite = 0;
+			changed = TRUE;
+		}
+
+		// Select previous sprite
+		if (Keyboard_IsKeyPushed(KEY_Z))
+		{
+			if (g_CurrentSprite == 0)
+				g_CurrentSprite = (u8)(g_SpriteCount - 1);
+			else
+				g_CurrentSprite--;
+			changed = TRUE;
+		}
+
+		if (changed)
+		{
+			Sprite2_SetSprite(g_CurrentSprite);
+			DrawStatus();
+		}
+
+		// Alternate SAT every other frame
 		if (frame & 1)
 			Sprite2_UseSAT2();
 		else
 			Sprite2_UseSAT1();
-			*/
 		frame++;
 	}
 }
