@@ -83,6 +83,11 @@ void Sprite2_HideSprites(u8 sprite_no, u8 count)
 	}
 }
 
+inline void Sprite2_HideAllSprites()
+{
+	Sprite2_HideSprites(0, 32);
+}
+
 void Sprite2_SetSprite(u8 sprite_no)
 {
 	if ((g_Sprite2_SAT == NULL) || (sprite_no >= SPRITE2_SAT_COUNT))
