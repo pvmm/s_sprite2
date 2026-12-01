@@ -30,7 +30,7 @@
 // MSXDOS    = `${ToolsDir}build/DOS/`;			//-- Path to the MSX-DOS files (string)
 // DskTool   = `${ToolsDir}build/msxtar/msxtar`;	//-- Path to the tool to generate DSK file (string)
 // Emulator  = "";									//-- Path to the emulator to launch the project (string)
-// Emulator  = `${ToolsDir}openMSX/openmsx`;
+Emulator  = `openmsx`;
 // Emulator  = `${ToolsDir}Emulicious/Emulicious`;
 // Emulator  = `${ToolsDir}fMSX/fMSX`;
 // Emulator  = `${ToolsDir}MSXEC\\MSXEC`;
@@ -52,7 +52,7 @@ ProjModules = [ ProjName ];
 // ProjSegments = ProjName;
 
 //-- List of library modules to build (array)
-LibModules = [ "system", "bios", "vdp", "print", "input", "memory" ];
+LibModules = [ "system", "bios", "vdp", "print", "input", "memory", "debug", "string" ];
 
 //-- Additional sources to be compiled and linked with the project (array)
 AddSources = [ "sprite2.c" ];
@@ -195,7 +195,7 @@ AppID = "SP";
 // BuildLibrary = true;
 
 //-- Prepare program for debug (boolean)
-// Debug = false;
+Debug = true;
 
 //-- Move debug symbols to deployement folder (boolean)
 // DebugSymbols = false;
@@ -227,7 +227,7 @@ CompileComplexity = "Default";
 // CompileOpt = "";
 
 //-- Skip file if compile data (REL) is newer than the source code (boolean)
-// CompileSkipOld = false;
+CompileSkipOld = true;
 
 //-- Additionnal link options (string)
 // LinkOpt = "";
@@ -333,11 +333,12 @@ Verbose = true;
 // Emul60Hz       = false;				//-- Force the emulated machine to be at 60 Hz (boolean)
 // EmulFullScreen = false;				//-- Force the emulator to start in fullscreen mode (boolean)
 // EmulMute       = false;				//-- Disable emulator sound (boolean)
-// EmulDebug      = false;				//-- Start emulator debugger with program launch (boolean)
+EmulDebug      = true;				//-- Start emulator debugger with program launch (boolean)
 // EmulTurbo      = false;				//-- Start emulator in turbo mode (boolean)
 
 //-- Emulator extra parameters to be add to command-line (string). Emulator sotfware specific
-// EmulExtraParam = "";
+EmulExtraParam = `-script ${ToolsDir}script/openMSX/debugger_pvm.tcl`; // uncomment for use Debug module with openMSX
+
 
 //-------------------------------------------------------------------------------
 // Extension options

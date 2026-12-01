@@ -69,7 +69,7 @@ static const u8 g_SpritePattern[SPRITE2_PATTERN_SIZE] =
 // GLOBALS
 //-----------------------------------------------------------------------------
 
-static SAT_Sprite g_SAT[SPRITE2_SAT_COUNT * 2];		// Back-to-back: SAT1 then SAT2
+SAT_Sprite g_SAT[SPRITE2_SAT_COUNT * 2];		// Back-to-back: SAT1 then SAT2
 static u8 g_SpriteColor[SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE];
 static u8 g_SpritePatternTable[SPRITE2_PATTERN_SIZE];
 static u8 g_VBlank;
@@ -119,7 +119,7 @@ void main()
 	// Initialize RAM buffers
 	for (u8 i = 0; i < SPRITE2_SAT_COUNT * 2; ++i)
 	{
-		g_SAT[i].y = VDP_SPRITE_DISABLE_SM2;
+		g_SAT[i].y = VDP_SPRITE_HIDE;
 		g_SAT[i].x = 0;
 		g_SAT[i].pattern = 0;
 		g_SAT[i].unused = 0;
@@ -135,11 +135,17 @@ void main()
 	Sprite2_SetSAT(g_SAT);
 	Sprite2_SetColorTable(g_SpriteColor);
 	Sprite2_SetPatternTable(g_SpritePatternTable);
+	Sprite2_UseSAT1();
 
 	// Reset both VRAM SATs and upload sprite data
-	Sprite2_Reset();
+	//Sprite2_Reset();
+	// Move pattern to Sprite Pattern Table in VRAM
 	Sprite2_SetPattern(SPRITE_PATTERN);
+	// Move the colors of a sprite number to VRAM
 	Sprite2_SetColors(0, SPRITE2_SAT_COUNT);
+
+	// Set all sprites to y=213
+	Sprite2_HideAllSprites();
 
 	// Place sprite 0 at (120, 98)
 	g_SAT[0].y = SPRITE_Y;
@@ -147,8 +153,7 @@ void main()
 	g_SAT[0].pattern = SPRITE_PATTERN;
 	g_SAT[0].unused = 0;
 	Sprite2_SetSprite(0);
-
-	Sprite2_UseSAT1();
+	DEBUG_BREAK();
 
 	// VBlank hook
 	g_VBlank = 0;
@@ -159,10 +164,12 @@ void main()
 	while (TRUE)
 	{
 		WaitVBlank();
+		/*
 		if (frame & 1)
 			Sprite2_UseSAT2();
 		else
 			Sprite2_UseSAT1();
+			*/
 		frame++;
 	}
 }

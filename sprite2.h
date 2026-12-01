@@ -73,11 +73,14 @@ void Sprite2_SetColorTable(u8* address);
 // Register RAM sprite pattern table pointer (pattern_no * SPRITE2_PATTERN_SIZE bytes expected).
 void Sprite2_SetPatternTable(u8* address);
 
-// Hide a single sprite in both VRAM SATs by setting Y=224.
+// Hide a single sprite in both VRAM SATs by setting Y=213.
 void Sprite2_HideSprite(u8 sprite_no);
 
-// Hide a range of sprites in both VRAM SATs by setting Y=224.
+// Hide a range of sprites in both VRAM SATs by setting Y=213.
 void Sprite2_HideSprites(u8 sprite_no, u8 count);
+
+// Hide a range of sprites in both VRAM SATs by setting Y=213.
+void Sprite2_HideAllSprites(void);
 
 // Copy sprite entry from RAM SAT1 to VRAM SAT1[sprite_no] and VRAM SAT2[31-sprite_no].
 void Sprite2_SetSprite(u8 sprite_no);

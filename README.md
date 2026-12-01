@@ -20,6 +20,8 @@ With a single sprite the visual result is static; the project is intended as a b
 | `project_config.js` | MSXgl project configuration |
 | `msxgl_config.h` | MSXgl library configuration |
 | `build.sh` / `build.bat` | Build scripts |
+| `run.sh` | Launch openMSX with debugdevice/debug scripts |
+| `debug_print.tcl` | OpenMSX script routing debugdevice output to stdout |
 
 ## Build
 
@@ -36,6 +38,16 @@ Output:
 - `emul/rom/s_sprite2.rom` — deployed copy for emulator use
 
 Target: **ROM_32K**, **MSX2** (SCREEN5 / V9938 sprite mode 2).
+
+## Run with debugging
+
+Launch openMSX with the debugdevice extension and debug output enabled:
+
+```bash
+./run.sh
+```
+
+`run.sh` loads `debug_print.tcl`, which routes MSXgl `DEBUG_PRINT`/debugdevice output to stdout. `DEBUG_BREAK()` is already present in `s_sprite2.c`. Override `OPENMSX_BIN`, `ROM`, or `MACHINE` as needed.
 
 ## API
 
