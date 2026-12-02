@@ -1,6 +1,6 @@
-# MSXgl Sprite2 — Dual SAT Sprite Priority Test
+# MSXgl Sprite2 — Dual SAT Sprite Mode 2 Priority Test
 
-A small MSX2/SCREEN5 experiment for [MSXgl](https://github.com/aoineko-fr/MSXgl) that demonstrates sprite priority flipping by switching between two Sprite Attribute Tables (SATs). It is intended to mimic the sprite flickering behavior commonly used on MSX1, but applied to MSX2 sprites.
+A small MSX2 experiment for [MSXgl](https://github.com/aoineko-fr/MSXgl) that demonstrates sprite priority flipping by switching between two Sprite Attribute Tables (SATs). It is intended to mimic the sprite flickering behavior commonly used on MSX1, but applied to MSX2 sprites.
 
 The idea: keep two VRAM SATs with opposite sprite ordering. SAT1 uses normal priority (lower sprite number in front), while SAT2 mirrors sprite positions using `rev = 31 - sprite_no`. Alternating the active SAT every frame flips sprite priority without rewriting sprite patterns or colors.
 
@@ -25,6 +25,7 @@ The project is intended as a base for testing overlapping-sprite priority behavi
 | `build.sh` / `build.bat` | Build scripts |
 | `run.sh` | Launch openMSX with debugdevice/debug scripts |
 | `debug_print.tcl` | OpenMSX script routing debugdevice output to stdout |
+| `emul/rom/s_sprite2.rom` | The actual ROM |
 
 ## Build
 
