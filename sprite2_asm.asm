@@ -426,7 +426,8 @@ _Sprite2_SetColor::
 	pop	bc			; restore sprite_no
 
 	; --- Write to VRAM color table 2 in reverse order ---
-	; HL = (31 - sprite_no) * 16 (16-bit offset)
+	; DE = (31 - sprite_no) * 16 (dest offset), HL = &RAM color[sprite_no]
+	push	hl			; save source pointer
 	ld	a, #SPRITE2_SAT_COUNT-1
 	sub	a, c
 	ld	l, a
@@ -435,12 +436,9 @@ _Sprite2_SetColor::
 	add	hl, hl
 	add	hl, hl
 	add	hl, hl
-
-	; DE = offset, HL = &RAM color[31 - sprite_no]
 	ld	d, h
 	ld	e, l
-	ld	hl, (_g_Sprite2_ColorTable)
-	add	hl, de
+	pop	hl			; restore source pointer
 
 	; destLow = 0x17C00 + offset (low word part)
 	ld	a, d
