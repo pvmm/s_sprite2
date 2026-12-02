@@ -91,7 +91,7 @@ void Sprite2_SetSprites(u8 sprite_no, u8 count);
 // Copy the complete RAM SAT1 and SAT2 buffers to both VRAM SATs.
 // RAM SAT2 is copied verbatim: call Sprite2_MirrorSAT() first to upload the
 // reverse-order mirror of SAT1. Define USE_HMMC in sprite2_asm.asm to use the
-// VDP HMMC command instead of VDP_WriteVRAM_128K().
+// VDP HMMC command instead of VDP_WriteVRAM_128K() for all VRAM uploads.
 void Sprite2_SetAllSprites(void);
 
 // Copy sprite color from RAM color table to VRAM color table 1[sprite_no] and 2[31-sprite_no].

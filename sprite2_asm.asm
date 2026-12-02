@@ -11,8 +11,8 @@
 	.module sprite2_asm
 	.optsdcc -mz80 sdcccall(1)
 
-; Uncomment the following line to upload the complete SAT tables with the VDP
-; HMMC command instead of VDP_WriteVRAM_128K().
+; Uncomment the following line to upload sprite data with the VDP HMMC command
+; instead of VDP_WriteVRAM_128K() in SetSprite/SetColor/SetPattern/SetAllSprites.
 ;.define USE_HMMC
 
 ;-----------------------------------------------------------------------------
@@ -203,15 +203,20 @@ _Sprite2_SetSprite::
 	add	hl, de
 
 	; --- Write to VRAM SAT1 ---
-	ld	d, #SPRITE2_SAT1_PAGE
+	ld	d, #SPRITE2_SAT1_PAGE		; DE = destLow
 	push	bc			; save sprite_no
 	push	hl			; save source pointer
+	.ifdef USE_HMMC
+	ld	bc, #8			; NX = 8 dots (4 bytes)
+	call	Sprite2_HMMC_Transfer
+	.else
 	ld	bc, #SPRITE2_SAT_ENTRY_SIZE
 	push	bc			; count argument (pushed first)
 	ld	a, #SPRITE2_VRAM_HI
 	push	af
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
+	.endif
 	pop	hl			; restore source pointer
 	pop	bc			; restore sprite_no
 
@@ -221,13 +226,18 @@ _Sprite2_SetSprite::
 	add	a, a
 	add	a, a			; A = reverse index * 4
 	ld	e, a
-	ld	d, #SPRITE2_SAT2_PAGE
+	ld	d, #SPRITE2_SAT2_PAGE		; DE = destLow
+	.ifdef USE_HMMC
+	ld	bc, #8			; NX = 8 dots (4 bytes)
+	call	Sprite2_HMMC_Transfer
+	.else
 	ld	bc, #SPRITE2_SAT_ENTRY_SIZE
 	push	bc			; count argument (pushed first)
 	ld	a, #SPRITE2_VRAM_HI
 	push	af
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
+	.endif
 	ret
 
 ;-----------------------------------------------------------------------------
@@ -252,6 +262,56 @@ _Sprite2_SetSprites::
 	djnz	.set_loop
 	ret
 
+	.ifdef USE_HMMC
+;-----------------------------------------------------------------------------
+; Sprite2_HMMC_Transfer (internal, USE_HMMC only)
+;
+; Transfer NY=1 line from RAM to VRAM page 1 using VDP HMMC command.
+;   HL = source RAM address
+;   DE = destination VRAM low word (page 1, 0x7000-0x7FFF range)
+;   BC = NX in dots (SCREEN5/GM4: 2 dots per byte, must be even)
+;
+; Clobbers: AF, BC, DE, HL
+;-----------------------------------------------------------------------------
+Sprite2_HMMC_Transfer:
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a	; CLR = first byte
+	push	hl				; save source
+	push	bc				; save NX
+	push	de				; save destLow
+
+	; DX = (destLow & 0x7F) * 2
+	ld	a, e
+	and	a, #0x7F
+	add	a, a
+	ld	l, a
+	ld	h, #0x00
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl
+
+	; DY = 0x0200 + (destLow >> 7)
+	pop	hl				; HL = destLow
+	add	hl, hl				; H = destLow >> 7 (destLow < 0x8000)
+	ld	a, h
+	ld	h, #0x02				; VRAM page 1 base line offset
+	ld	l, a
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl
+
+	; NX / NY / ARG / CMD
+	pop	hl				; HL = NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl
+	ld	hl, #1
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a
+
+	call	_VDP_CommandSetupR36
+	pop	hl				; HL = source
+	call	_VDP_CommandWriteLoop
+	ret
+	.endif
+
 ;-----------------------------------------------------------------------------
 ; void Sprite2_SetAllSprites(void)
 ;
@@ -273,49 +333,18 @@ _Sprite2_SetAllSprites::
 
 	.ifdef USE_HMMC
 	; --- HMMC: copy SAT1 (128 bytes) to VRAM 0x17A00 ---
-	ld	hl, (_g_Sprite2_SAT)
-	ld	a, (hl)
-	ld	(_g_VDP_Command + VDP_CMD_CLR), a	; first byte
-
-	ld	hl, #0
-	ld	(_g_VDP_Command + VDP_CMD_DX), hl	; DX = 0
-	ld	hl, #SPRITE2_SAT1_LINE
-	ld	(_g_VDP_Command + VDP_CMD_DY), hl	; DY = SAT1 line
-	ld	hl, #SPRITE2_SAT_NX
-	ld	(_g_VDP_Command + VDP_CMD_NX), hl	; NX = 256 dots (128 bytes)
-	ld	hl, #1
-	ld	(_g_VDP_Command + VDP_CMD_NY), hl	; NY = 1 line
-	xor	a
-	ld	(_g_VDP_Command + VDP_CMD_ARG), a	; ARG = 0
-	ld	a, #VDP_CMD_HMMC
-	ld	(_g_VDP_Command + VDP_CMD_CMD), a	; CMD = HMMC
-	call	_VDP_CommandSetupR36
-	ld	hl, (_g_Sprite2_SAT)
-	call	_VDP_CommandWriteLoop
+	ld	hl, (_g_Sprite2_SAT)		; source = RAM SAT1
+	ld	de, #SPRITE2_SAT1_LO		; destLow
+	ld	bc, #SPRITE2_SAT_NX		; NX = 256 dots (128 bytes)
+	call	Sprite2_HMMC_Transfer
 
 	; --- HMMC: copy SAT2 (128 bytes) to VRAM 0x17E00 ---
 	ld	hl, (_g_Sprite2_SAT)
 	ld	bc, #SPRITE2_SAT_SIZE
-	add	hl, bc				; HL = &RAM SAT2
-	push	hl
-	ld	a, (hl)
-	ld	(_g_VDP_Command + VDP_CMD_CLR), a	; first byte
-
-	ld	hl, #0
-	ld	(_g_VDP_Command + VDP_CMD_DX), hl	; DX = 0
-	ld	hl, #SPRITE2_SAT2_LINE
-	ld	(_g_VDP_Command + VDP_CMD_DY), hl	; DY = SAT2 line
-	ld	hl, #SPRITE2_SAT_NX
-	ld	(_g_VDP_Command + VDP_CMD_NX), hl	; NX = 256 dots (128 bytes)
-	ld	hl, #1
-	ld	(_g_VDP_Command + VDP_CMD_NY), hl	; NY = 1 line
-	xor	a
-	ld	(_g_VDP_Command + VDP_CMD_ARG), a	; ARG = 0
-	ld	a, #VDP_CMD_HMMC
-	ld	(_g_VDP_Command + VDP_CMD_CMD), a	; CMD = HMMC
-	call	_VDP_CommandSetupR36
-	pop	hl				; HL = &RAM SAT2
-	call	_VDP_CommandWriteLoop
+	add	hl, bc				; source = RAM SAT2
+	ld	de, #SPRITE2_SAT2_LO		; destLow
+	ld	bc, #SPRITE2_SAT_NX		; NX = 256 dots (128 bytes)
+	call	Sprite2_HMMC_Transfer
 	ret
 
 	.else
@@ -379,15 +408,20 @@ _Sprite2_SetColor::
 	ld	a, d
 	add	a, #SPRITE2_COLOR1_PAGE
 	ld	d, a
-	ld	a, #SPRITE2_VRAM_HI
-	adc	a, #0x00		; add carry from the low-word addition
 	push	bc			; save sprite_no
 	push	hl			; save source pointer
+	.ifdef USE_HMMC
+	ld	bc, #SPRITE2_COLOR_SIZE * 2	; NX = 32 dots (16 bytes)
+	call	Sprite2_HMMC_Transfer
+	.else
+	ld	a, #SPRITE2_VRAM_HI
+	adc	a, #0x00		; add carry from the low-word addition
 	ld	bc, #SPRITE2_COLOR_SIZE
 	push	bc			; count argument (pushed first)
 	push	af
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
+	.endif
 	pop	hl			; restore source pointer
 	pop	bc			; restore sprite_no
 
@@ -412,6 +446,10 @@ _Sprite2_SetColor::
 	ld	a, d
 	add	a, #SPRITE2_COLOR2_PAGE
 	ld	d, a
+	.ifdef USE_HMMC
+	ld	bc, #SPRITE2_COLOR_SIZE * 2	; NX = 32 dots (16 bytes)
+	call	Sprite2_HMMC_Transfer
+	.else
 	ld	a, #SPRITE2_VRAM_HI
 	adc	a, #0x00		; add carry from the low-word addition
 	ld	bc, #SPRITE2_COLOR_SIZE
@@ -419,6 +457,7 @@ _Sprite2_SetColor::
 	push	af
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
+	.endif
 	ret
 
 ;-----------------------------------------------------------------------------
@@ -474,6 +513,10 @@ _Sprite2_SetPattern::
 	ld	a, d
 	add	a, #SPRITE2_PATTERN_PAGE
 	ld	d, a
+	.ifdef USE_HMMC
+	ld	bc, #SPRITE2_PATTERN_SIZE * 2	; NX = 64 dots (32 bytes)
+	call	Sprite2_HMMC_Transfer
+	.else
 	ld	a, #SPRITE2_VRAM_HI
 	adc	a, #0x00		; add carry from the low-word addition
 	ld	bc, #SPRITE2_PATTERN_SIZE
@@ -481,6 +524,7 @@ _Sprite2_SetPattern::
 	push	af
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
+	.endif
 	ret
 
 ;-----------------------------------------------------------------------------
