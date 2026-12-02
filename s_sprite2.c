@@ -100,11 +100,11 @@ static void WaitVBlank()
 static void DrawUI()
 {
 	Print_SetColor(0xF, 0x4);
-	Print_DrawTextAt(8, 8,   "Dual SAT Sprite2 Test");
+	Print_DrawTextAt(8, 8,   "Dual SAT Sprite Mode 2 Priority Test");
 	Print_DrawTextAt(8, 24,  "Arrows: move current sprite");
 	Print_DrawTextAt(8, 32,  "N: create new sprite");
-	Print_DrawTextAt(8, 40,  "A: next sprite");
-	Print_DrawTextAt(8, 48,  "Z: previous sprite");
+	Print_DrawTextAt(8, 40,  "A: select next sprite");
+	Print_DrawTextAt(8, 48,  "Z: select previous sprite");
 }
 
 static void DrawStatus()
