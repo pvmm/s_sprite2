@@ -2,7 +2,7 @@
 
 A small MSX2 experiment for [MSXgl](https://github.com/aoineko-fr/MSXgl) that demonstrates sprite priority flipping by switching between two Sprite Attribute Tables (SATs). It is intended to mimic the sprite flickering behavior commonly used on MSX1, but applied to MSX2 sprites.
 
-The idea: keep two VRAM SATs with opposite sprite ordering. SAT1 uses normal priority (lower sprite number in front), while SAT2 mirrors sprite positions using `rev = 31 - sprite_no`. Alternating the active SAT every frame flips sprite priority without rewriting sprite patterns or colors.
+The idea: keep two VRAM SATs with opposite sprite ordering. SAT1 uses normal priority (lower sprite number in front), while SAT2 mirrors sprite positions using `rev = 31 - sprite_no`. Alternating the active SAT every frame reverses the priority order — the front-most sprite in SAT1 becomes the back-most sprite in SAT2, and vice versa — without rewriting sprite patterns or colors.
 
 ## What it does
 
@@ -122,6 +122,8 @@ void Sprite2_UseSAT2(void);
 
 - **Combined sprites**: The API does not handle combined sprites. Combined sprites are multiple hardware sprites placed at the same position to form a single visual object (for example, to add colors/details or use MSX2 OR-color/CC mode). If a single sprite that is part of a combined sprite set is overwritten, it may unintentionally combine with the remaining sprite elements. Programmers must be aware of combined sprites and track how many sprites make up each combined sprite.
 
+- **Reversed priority on SAT2**: Alternating the two SATs does not just redistribute sprite positions; it skews MSX2 sprite priority order. Sprite numbers determine priority (lower numbers are drawn in front), but SAT2 stores the same sprites at `31 - sprite_no`. The highest-priority sprite in SAT1 therefore becomes the lowest-priority sprite in SAT2, and vice versa. A sprite that is in front on one frame may be hidden behind overlapping sprites on the next, which might not be what the user expected. Choose sprite numbering accordingly (highest priority sprites are the ones in the middle of the sprite list), or avoid SAT alternation when stable priority is required.
+
 ## Implementation details
 
 - **Reverse index**: The second SAT uses `31 - sprite_no` (0-based), where `sprite_no` comes from the first SAT.
@@ -134,6 +136,8 @@ void Sprite2_UseSAT2(void);
 ## TODO
 
 - [x] Implement performance-critical functions in SDASZ80 assembly.
+- [ ] Add stack interface (push/pop) to API.
+- [ ] Add possibility to create some priority-stable sprites to the API.
 
 ## License
 
