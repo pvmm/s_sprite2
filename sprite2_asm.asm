@@ -11,6 +11,10 @@
 	.module sprite2_asm
 	.optsdcc -mz80 sdcccall(1)
 
+; Uncomment the following line to upload the complete SAT tables with the VDP
+; HMMC command instead of VDP_WriteVRAM_128K().
+;.define USE_HMMC
+
 ;-----------------------------------------------------------------------------
 ; Sprite2 VRAM layout (see sprite2.h)
 ;-----------------------------------------------------------------------------
@@ -27,11 +31,19 @@ SPRITE2_COLOR2_PAGE	= 0x7C
 SPRITE2_SAT2_PAGE	= 0x7E
 SPRITE2_VRAM_HI		= 0x01		; All tables live in VRAM page 1
 
+; Full 17-bit addresses and SCREEN5 line numbers (128 bytes per line) used by
+; the HMMC upload path. The line number is the VRAM address divided by 128.
+SPRITE2_SAT1_ADDR	= 0x17A00
+SPRITE2_SAT2_ADDR	= 0x17E00
+SPRITE2_SAT1_LINE	= SPRITE2_SAT1_ADDR / 128	; 0x02F4
+SPRITE2_SAT2_LINE	= SPRITE2_SAT2_ADDR / 128	; 0x02FC
+
 ;-----------------------------------------------------------------------------
 ; Sprite table geometry (see sprite2.h)
 ;-----------------------------------------------------------------------------
 SPRITE2_SAT_COUNT	= 32
 SPRITE2_SAT_ENTRY_SIZE	= 4
+SPRITE2_SAT_SIZE	= SPRITE2_SAT_COUNT * SPRITE2_SAT_ENTRY_SIZE
 SPRITE2_COLOR_SIZE	= 16
 SPRITE2_PATTERN_SIZE	= 32
 
@@ -40,6 +52,19 @@ SPRITE2_PATTERN_SIZE	= 32
 ;-----------------------------------------------------------------------------
 VDP_SPRITE_HIDE		= 0xD5		; Y coordinate that hides a sprite
 VDP_SPRITE_DISABLE_SM2	= 0xD8		; Y coordinate that disables this and lower sprites
+
+; VDP command structure offsets (see VDP_Command in vdp.h)
+VDP_CMD_DX		= 4
+VDP_CMD_DY		= 6
+VDP_CMD_NX		= 8
+VDP_CMD_NY		= 10
+VDP_CMD_CLR		= 12
+VDP_CMD_ARG		= 13
+VDP_CMD_CMD		= 14
+VDP_CMD_HMMC		= 0xF0
+
+; One SCREEN5 line is 128 bytes, so 256 dots in GRAPHIC4 are 128 bytes.
+SPRITE2_SAT_NX		= 256
 
 ;-----------------------------------------------------------------------------
 ; External symbols
@@ -63,6 +88,13 @@ VDP_SPRITE_DISABLE_SM2	= 0xD8		; Y coordinate that disables this and lower sprit
 	.globl _Sprite2_MirrorSAT
 	.globl _Sprite2_UseSAT1
 	.globl _Sprite2_UseSAT2
+	.globl _Sprite2_SetAllSprites
+
+	.ifdef USE_HMMC
+	.globl _g_VDP_Command
+	.globl _VDP_CommandSetupR36
+	.globl _VDP_CommandWriteLoop
+	.endif
 
 	.area _CODE
 
@@ -219,6 +251,97 @@ _Sprite2_SetSprites::
 	inc	c
 	djnz	.set_loop
 	ret
+
+;-----------------------------------------------------------------------------
+; void Sprite2_SetAllSprites(void)
+;
+; Copy the complete RAM SAT1 and SAT2 buffers to VRAM:
+;   RAM SAT1[0..31]  -> VRAM SAT1 (0x17A00)
+;   RAM SAT2[32..63] -> VRAM SAT2 (0x17E00)
+;
+; Both RAM SATs are contiguous (256 bytes total), but the VRAM destinations are
+; separated by color table 2, so two VDP transfers are performed. RAM SAT2 is
+; copied as-is; call Sprite2_MirrorSAT() first if it should be the reverse of
+; SAT1. Define USE_HMMC to use the VDP HMMC command instead of
+; VDP_WriteVRAM_128K().
+;-----------------------------------------------------------------------------
+_Sprite2_SetAllSprites::
+	ld	hl, (_g_Sprite2_SAT)
+	ld	a, h
+	or	l
+	ret	z			; RAM SAT not registered
+
+	.ifdef USE_HMMC
+	; --- HMMC: copy SAT1 (128 bytes) to VRAM 0x17A00 ---
+	ld	hl, (_g_Sprite2_SAT)
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a	; first byte
+
+	ld	hl, #0
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl	; DX = 0
+	ld	hl, #SPRITE2_SAT1_LINE
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl	; DY = SAT1 line
+	ld	hl, #SPRITE2_SAT_NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl	; NX = 256 dots (128 bytes)
+	ld	hl, #1
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl	; NY = 1 line
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a	; ARG = 0
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a	; CMD = HMMC
+	call	_VDP_CommandSetupR36
+	ld	hl, (_g_Sprite2_SAT)
+	call	_VDP_CommandWriteLoop
+
+	; --- HMMC: copy SAT2 (128 bytes) to VRAM 0x17E00 ---
+	ld	hl, (_g_Sprite2_SAT)
+	ld	bc, #SPRITE2_SAT_SIZE
+	add	hl, bc				; HL = &RAM SAT2
+	push	hl
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a	; first byte
+
+	ld	hl, #0
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl	; DX = 0
+	ld	hl, #SPRITE2_SAT2_LINE
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl	; DY = SAT2 line
+	ld	hl, #SPRITE2_SAT_NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl	; NX = 256 dots (128 bytes)
+	ld	hl, #1
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl	; NY = 1 line
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a	; ARG = 0
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a	; CMD = HMMC
+	call	_VDP_CommandSetupR36
+	pop	hl				; HL = &RAM SAT2
+	call	_VDP_CommandWriteLoop
+	ret
+
+	.else
+	; --- WriteVRAM: copy SAT1 (128 bytes) to VRAM 0x17A00 ---
+	ld	hl, (_g_Sprite2_SAT)		; source = RAM SAT1
+	ld	de, #SPRITE2_SAT1_LO		; destLow
+	ld	bc, #SPRITE2_SAT_SIZE
+	push	bc				; count argument (pushed first)
+	ld	a, #SPRITE2_VRAM_HI
+	push	af
+	inc	sp				; destHigh argument (pushed last)
+	call	_VDP_WriteVRAM_128K
+
+	; --- WriteVRAM: copy SAT2 (128 bytes) to VRAM 0x17E00 ---
+	ld	hl, (_g_Sprite2_SAT)
+	ld	bc, #SPRITE2_SAT_SIZE
+	add	hl, bc				; source = RAM SAT2
+	ld	de, #SPRITE2_SAT2_LO		; destLow
+	ld	bc, #SPRITE2_SAT_SIZE
+	push	bc				; count argument (pushed first)
+	ld	a, #SPRITE2_VRAM_HI
+	push	af
+	inc	sp				; destHigh argument (pushed last)
+	call	_VDP_WriteVRAM_128K
+	ret
+	.endif
 
 ;-----------------------------------------------------------------------------
 ; void Sprite2_SetColor(u8 sprite_no)
