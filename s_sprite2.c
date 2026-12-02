@@ -127,8 +127,8 @@ static void DrawStatus()
 
 static void CreateSprite(u8 idx)
 {
-	g_SAT[idx].x = (u8)(16 + ((idx % 8) * 28));
-	g_SAT[idx].y = (u8)(SPRITE_Y + ((idx / 8) * 20));
+	g_SAT[idx].x = (u8)(8 + ((idx % 9) * 27));
+	g_SAT[idx].y = (u8)(SPRITE_Y + ((idx / 9) * 20));
 	g_SAT[idx].pattern = SPRITE_PATTERN;
 	g_SAT[idx].unused = 0;
 	Sprite2_SetSprite(idx);
@@ -189,7 +189,7 @@ void main()
 
 	// Create initial sprites on the same line
 	g_CurrentSprite = 0;
-	g_SpriteCount = 8;
+	g_SpriteCount = 9;
 	for (u8 i = 0; i < g_SpriteCount; ++i)
 		CreateSprite(i);
 
