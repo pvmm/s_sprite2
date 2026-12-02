@@ -95,7 +95,7 @@ void Sprite2_UseSAT2(void);
 - **`Sprite2_SetSprite/SetSprites`** — Copies RAM SAT1 entry `n` to VRAM SAT1 slot `n` and VRAM SAT2 slot `31 - n`.
 - **`Sprite2_SetColor/SetColors`** — Copies RAM color block for sprite `n` to VRAM color table 1 slot `n` and VRAM color table 2 slot `31 - n`.
 - **`Sprite2_SetPattern/SetPatterns`** — Copies RAM pattern data to the VRAM sprite pattern table. The pattern table is shared (not SAT-relative).
-- **`Sprite2_MirrorSAT()`** — Builds RAM SAT2 as the reverse of RAM SAT1: `SAT2[31-i] = SAT1[i]`.
+- **`Sprite2_MirrorSAT()`** — Rebuilds RAM SAT2 as the reverse of RAM SAT1: `SAT2[31-i] = SAT1[i]`.
 - **`Sprite2_UseSAT1/UseSAT2()`** — Selects the active VRAM SAT by updating VDP R#5/R#11 and MSXgl internal SAT/color pointers.
 
 ## Memory layout
@@ -116,15 +116,18 @@ void Sprite2_UseSAT2(void);
 | `0x17C00` | 512 B | Sprite color table 2 (`SAT2 - 0x200`) |
 | `0x17E00` | 128 B | Sprite Attribute Table 2 |
 
-## Important notes
+## Known limitations
 
-- **Reverse index**: The implementation uses `31 - sprite_no` (0-based).
+- **Combined sprites**: The API does not handle combined sprites. Combined sprites are multiple hardware sprites placed at the same position to form a single visual object (for example, to add colors/details or use MSX2 OR-color/CC mode). If a single sprite that is part of a combined sprite set is overwritten, it may unintentionally combine with the remaining sprite elements. Programmers must be aware of combined sprites and track how many sprites make up each combined sprite.
+
+## Implementation details
+
+- **Reverse index**: The second SAT uses `31 - sprite_no` (0-based), where `sprite_no` comes from the first SAT.
 - **SAT-tied color table**: On V9938 sprite mode 2, the sprite color table base is tied to SAT at `SAT - 0x200`. MSXgl's `VDP_SetSpriteAttributeTable()` reflects this behavior. Because each SAT has its own implied color table, sprite colors must be duplicated/initialized in both color table regions.
 - **Pattern table is shared**: Sprite pattern generator table is not SAT-relative; pattern copies are written once to the configured VRAM pattern table.
 - **Bounds**: Sprite/color functions ignore out-of-range sprite indexes (`>= 32`); range functions clamp at 32.
 - **8x8 sprites**: 8x8 sprites were considered, but they are rarely used and offer no practical advantage here, especially given the VDP limit of 8 sprites per scanline.
 - **Sprite flickering**: This sprite management approach is intended to help work around the 8-sprites-per-scanline limit by flickering/alternating sprite sets, allowing up to 16 sprites to be perceived on a line.
-- **Combined sprites limitation**: The API does not handle combined sprites. Combined sprites are multiple hardware sprites placed at the same position to form a single visual object (for example, to add colors/details or use MSX2 OR-color/CC mode). If a single sprite that is part of a combined sprite set is overwritten, it may unintentionally combine with the remaining sprite elements. Programmers must be aware of combined sprites and track how many sprites make up each combined sprite.
 
 ## TODO
 
