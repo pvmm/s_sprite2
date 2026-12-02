@@ -55,7 +55,7 @@ ProjModules = [ ProjName ];
 LibModules = [ "system", "bios", "vdp", "print", "input", "memory", "debug", "string" ];
 
 //-- Additional sources to be compiled and linked with the project (array)
-AddSources = [ "sprite2.c" ];
+AddSources = [ "sprite2.c", "sprite2_asm.asm" ];
 
 //-- Additional extern library to be linked with the project (array)
 // AddLibs = [];
