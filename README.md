@@ -18,7 +18,8 @@ The project is intended as a base for testing overlapping-sprite priority behavi
 |------|-------------|
 | `s_sprite2.c` | SCREEN5 ROM sample |
 | `sprite2.h` | Sprite2 API declarations and VRAM layout constants |
-| `sprite2.c` | Sprite2 API implementation |
+| `sprite2.c` | Sprite2 API implementation (state/setters) |
+| `sprite2_asm.asm` | Performance-critical Sprite2 routines in SDASZ80 assembly |
 | `project_config.js` | MSXgl project configuration |
 | `msxgl_config.h` | MSXgl library configuration |
 | `build.sh` / `build.bat` | Build scripts |
@@ -131,7 +132,7 @@ void Sprite2_UseSAT2(void);
 
 ## TODO
 
-- [ ] Implement performance-critical functions in SDASZ80 assembly.
+- [x] Implement performance-critical functions in SDASZ80 assembly.
 
 ## License
 
