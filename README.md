@@ -8,7 +8,7 @@ The idea: keep two VRAM SATs with opposite sprite ordering. SAT1 uses normal pri
 
 ![s_sprite2 screenshot](screenshot.png)
 
-The sample ROM (`s_sprite2.c`) initializes SCREEN5, places 9 16x16 sprites on the same scanline, and alternates between `Sprite2_UseSAT1()` and `Sprite2_UseSAT2()` every VBlank. Use the on-screen controls to move/select/create sprites.
+The sample ROM (from compiled `s_sprite2.c`) initializes SCREEN5, places 9 16x16 sprites on the same scanline, and alternates between `Sprite2_UseSAT1()` and `Sprite2_UseSAT2()` every VBlank. Use the on-screen controls to move/select/create sprites.
 
 The project is intended as a base for testing overlapping-sprite priority behavior and flickering.
 
