@@ -64,10 +64,17 @@ typedef struct SAT_Sprite
     u8 unused;  // Unused in SM2 (color comes from sprite color table)
 } SAT_Sprite;
 
-void Sprite2_Reset(void);
-void Sprite2_SetSAT(SAT_Sprite* sat);
+// RAM table mirroring VRAM layout (packed): color1 + SAT1 + color2 + SAT2
+typedef struct Sprite2_Table
+{
+    u8 color1[32 * SPRITE2_COLOR_SIZE];
+    SAT_Sprite sat1[32];
+    u8 color2[32 * SPRITE2_COLOR_SIZE];
+    SAT_Sprite sat2[32];
+} Sprite2_Table;
 
-void Sprite2_SetColorTable(u8* address);
+void Sprite2_Reset(void);
+void Sprite2_SetTable(Sprite2_Table* table);
 void Sprite2_SetPatternTable(u8* address);
 
 void Sprite2_HideSprite(u8 sprite_no);
@@ -91,15 +98,14 @@ void Sprite2_UseSAT2(void);
 ### Behavior
 
 - **`Sprite2_Reset()`** — Sets first sprite Y=216 in both VRAM SATs. In SM2 this disables that sprite and all lower-priority sprites.
-- **`Sprite2_SetSAT(sat)`** — Registers back-to-back RAM SAT buffers: SAT1 at `sat[0..31]`, SAT2 at `sat[32..63]`.
-- **`Sprite2_SetColorTable(address)`** — Registers RAM sprite color table (32 sprites × `SPRITE2_COLOR_SIZE` bytes).
+- **`Sprite2_SetTable(table)`** — Registers a RAM sprite table containing `color1 + SAT1 + color2 + SAT2` (packed).
 - **`Sprite2_SetPatternTable(address)`** — Registers RAM sprite pattern table (`pattern_no × SPRITE2_PATTERN_SIZE` bytes).
 - **`Sprite2_HideSprite/HideSprites`** — Writes Y=213 to VRAM SAT1 slot `sprite_no` and VRAM SAT2 slot `31 - sprite_no`.
-- **`Sprite2_SetSprite/SetSprites`** — Copies RAM SAT1 entry `n` to VRAM SAT1 slot `n` and VRAM SAT2 slot `31 - n`.
-- **`Sprite2_SetAllSprites()`** — Copies the full RAM SAT1 buffer to VRAM SAT1 and the full RAM SAT2 buffer to VRAM SAT2. RAM SAT2 is copied as-is; call `Sprite2_MirrorSAT()` first if it should mirror SAT1. The VRAM SATs are not contiguous (color table 2 sits between them), so the routine performs one transfer per SAT. Define `USE_HMMC` in `sprite2_asm.asm` to use the VDP HMMC command instead of `VDP_WriteVRAM_128K()` for `SetSprite/SetColor/SetPattern/SetAllSprites`.
-- **`Sprite2_SetColor/SetColors`** — Copies RAM color block for sprite `n` to VRAM color table 1 slot `n` and VRAM color table 2 slot `31 - n`.
+- **`Sprite2_SetSprite/SetSprites`** — Copies RAM SAT1 entry `n` to VRAM SAT1 slot `n` and RAM SAT2 entry `31-n` to VRAM SAT2 slot `31-n`.
+- **`Sprite2_SetAllSprites()`** — Copies the full packed RAM table to VRAM as two contiguous banks (`color1+SAT1` at 0x17800, `color2+SAT2` at 0x17C00). The VRAM has a 128-byte gap between SAT1 and color2, so this uses two VDP transfers. Define `USE_HMMC` in `sprite2_asm.asm` to use HMMC instead of `VDP_WriteVRAM_128K()` for `SetSprite/SetColor/SetPattern/SetAllSprites`.
+- **`Sprite2_SetColor/SetColors`** — Copies RAM color1 block `n` to VRAM color1 slot `n` and RAM color2 block `31-n` to VRAM color2 slot `31-n`.
 - **`Sprite2_SetPattern/SetPatterns`** — Copies RAM pattern data to the VRAM sprite pattern table. The pattern table is shared (not SAT-relative).
-- **`Sprite2_MirrorSAT()`** — Rebuilds RAM SAT2 as the reverse of RAM SAT1: `SAT2[31-i] = SAT1[i]`.
+- **`Sprite2_MirrorSAT()`** — Mirrors RAM SAT1/color1 into RAM SAT2/color2 in reverse order (`slot 31-i = slot i`).
 - **`Sprite2_UseSAT1/UseSAT2()`** — Selects the active VRAM SAT by updating VDP R#5/R#11 and MSXgl internal SAT/color pointers.
 
 ## Memory layout

@@ -36,6 +36,7 @@
 #else
 	#define SPRITE2_COLOR_SIZE		8
 #endif
+#define SPRITE2_COLOR_TABLE_SIZE	(SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE) // 512 bytes
 
 // Sprite pattern size: 8 bytes per 8x8 pattern, 32 bytes per 16x16 pattern
 #if (VDP_USE_16X16_SPRITE)
@@ -43,6 +44,13 @@
 #else
 	#define SPRITE2_PATTERN_SIZE	8
 #endif
+
+// RAM/VRAM sprite table layout offsets (relative to table base)
+#define SPRITE2_TABLE_COLOR1_OFFSET	0
+#define SPRITE2_TABLE_SAT1_OFFSET	(SPRITE2_TABLE_COLOR1_OFFSET + SPRITE2_COLOR_TABLE_SIZE)
+#define SPRITE2_TABLE_COLOR2_OFFSET	(SPRITE2_TABLE_SAT1_OFFSET + SPRITE2_SAT_SIZE)
+#define SPRITE2_TABLE_SAT2_OFFSET	(SPRITE2_TABLE_COLOR2_OFFSET + SPRITE2_COLOR_TABLE_SIZE)
+#define SPRITE2_TABLE_SIZE			(SPRITE2_TABLE_SAT2_OFFSET + SPRITE2_SAT_SIZE) // 1280 bytes
 
 //-----------------------------------------------------------------------------
 // TYPES
@@ -57,6 +65,15 @@ typedef struct SAT_Sprite
 	u8 unused;	// Unused in SM2 (color is in sprite color table)
 } SAT_Sprite;
 
+// RAM sprite table mirroring VRAM layout: color1 + SAT1 + color2 + SAT2.
+typedef struct Sprite2_Table
+{
+	u8 color1[SPRITE2_COLOR_TABLE_SIZE];
+	SAT_Sprite sat1[SPRITE2_SAT_COUNT];
+	u8 color2[SPRITE2_COLOR_TABLE_SIZE];
+	SAT_Sprite sat2[SPRITE2_SAT_COUNT];
+} Sprite2_Table;
+
 //-----------------------------------------------------------------------------
 // FUNCTIONS
 //-----------------------------------------------------------------------------
@@ -64,11 +81,8 @@ typedef struct SAT_Sprite
 // Reset both VRAM SAT tables by setting first sprite Y=216 in both tables.
 void Sprite2_Reset(void);
 
-// Register back-to-back RAM SAT buffers (SAT1 immediately followed by SAT2, 32 entries each).
-void Sprite2_SetSAT(SAT_Sprite* sat);
-
-// Register RAM sprite color table pointer (32 * SPRITE2_COLOR_SIZE bytes expected).
-void Sprite2_SetColorTable(u8* address);
+// Register RAM sprite table (color1 + SAT1 + color2 + SAT2, 1280 bytes).
+void Sprite2_SetTable(Sprite2_Table* table);
 
 // Register RAM sprite pattern table pointer (pattern_no * SPRITE2_PATTERN_SIZE bytes expected).
 void Sprite2_SetPatternTable(u8* address);
@@ -88,16 +102,16 @@ void Sprite2_SetSprite(u8 sprite_no);
 // Copy a range of sprite entries from RAM SAT1 to both VRAM SATs.
 void Sprite2_SetSprites(u8 sprite_no, u8 count);
 
-// Copy the complete RAM SAT1 and SAT2 buffers to both VRAM SATs.
-// RAM SAT2 is copied verbatim: call Sprite2_MirrorSAT() first to upload the
-// reverse-order mirror of SAT1. Define USE_HMMC in sprite2_asm.asm to use the
-// VDP HMMC command instead of VDP_WriteVRAM_128K() for all VRAM uploads.
+// Copy the complete RAM sprite table to VRAM (color1+SAT1+color2+SAT2).
+// The RAM table is copied as-is (single contiguous block at 0x17800).
+// Call Sprite2_MirrorSAT() first if SAT2/color2 should mirror SAT1/color1.
+// Define USE_HMMC in sprite2_asm.asm to use VDP HMMC instead of VDP_WriteVRAM_128K().
 void Sprite2_SetAllSprites(void);
 
-// Copy sprite color from RAM color table to VRAM color table 1[sprite_no] and 2[31-sprite_no].
+// Copy sprite color from RAM table to VRAM color table 1[sprite_no] and 2[31-sprite_no].
 void Sprite2_SetColor(u8 sprite_no);
 
-// Copy a range of sprite colors from RAM to both VRAM color tables.
+// Copy a range of sprite colors from RAM table to both VRAM color tables.
 void Sprite2_SetColors(u8 sprite_no, u8 count);
 
 // Copy sprite pattern from RAM pattern table to VRAM pattern table.
@@ -106,7 +120,7 @@ void Sprite2_SetPattern(u8 pattern_no);
 // Copy a range of sprite patterns from RAM to VRAM pattern table.
 void Sprite2_SetPatterns(u8 pattern_no, u8 count);
 
-// Copy RAM SAT1 to RAM SAT2 in reverse order.
+// Copy RAM SAT1/color1 to RAM SAT2/color2 in reverse order.
 void Sprite2_MirrorSAT(void);
 
 // Select VRAM SAT1 as active sprite attribute table.

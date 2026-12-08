@@ -33,9 +33,13 @@ SPRITE2_VRAM_HI		= 0x01		; All tables live in VRAM page 1
 
 ; Full 17-bit addresses and SCREEN5 line numbers (128 bytes per line) used by
 ; the HMMC upload path. The line number is the VRAM address divided by 128.
+SPRITE2_COLOR1_ADDR	= 0x17800
 SPRITE2_SAT1_ADDR	= 0x17A00
+SPRITE2_COLOR2_ADDR	= 0x17C00
 SPRITE2_SAT2_ADDR	= 0x17E00
+SPRITE2_COLOR1_LINE	= SPRITE2_COLOR1_ADDR / 128	; 0x02F0
 SPRITE2_SAT1_LINE	= SPRITE2_SAT1_ADDR / 128	; 0x02F4
+SPRITE2_COLOR2_LINE	= SPRITE2_COLOR2_ADDR / 128	; 0x02F8
 SPRITE2_SAT2_LINE	= SPRITE2_SAT2_ADDR / 128	; 0x02FC
 
 ;-----------------------------------------------------------------------------
@@ -45,7 +49,18 @@ SPRITE2_SAT_COUNT	= 32
 SPRITE2_SAT_ENTRY_SIZE	= 4
 SPRITE2_SAT_SIZE	= SPRITE2_SAT_COUNT * SPRITE2_SAT_ENTRY_SIZE
 SPRITE2_COLOR_SIZE	= 16
+SPRITE2_COLOR_TABLE_SIZE = SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE
 SPRITE2_PATTERN_SIZE	= 32
+
+; RAM sprite table offsets (color1 + SAT1 + color2 + SAT2, packed)
+SPRITE2_TABLE_COLOR1_OFFSET	= 0
+SPRITE2_TABLE_SAT1_OFFSET	= SPRITE2_TABLE_COLOR1_OFFSET + SPRITE2_COLOR_TABLE_SIZE
+SPRITE2_TABLE_COLOR2_OFFSET	= SPRITE2_TABLE_SAT1_OFFSET + SPRITE2_SAT_SIZE
+SPRITE2_TABLE_SAT2_OFFSET	= SPRITE2_TABLE_COLOR2_OFFSET + SPRITE2_COLOR_TABLE_SIZE
+SPRITE2_TABLE_SIZE		= SPRITE2_TABLE_SAT2_OFFSET + SPRITE2_SAT_SIZE
+
+; Contiguous VRAM/RAM blocks (no gap): color1+SAT1 and color2+SAT2.
+SPRITE2_TABLE_BANK_SIZE		= SPRITE2_COLOR_TABLE_SIZE + SPRITE2_SAT_SIZE
 
 ;-----------------------------------------------------------------------------
 ; VDP values (see vdp.h)
@@ -72,8 +87,7 @@ SPRITE2_SAT_NX		= 256
 	.globl _VDP_SetSpriteAttributeTable
 	.globl _VDP_Poke_128K
 	.globl _VDP_WriteVRAM_128K
-	.globl _g_Sprite2_SAT
-	.globl _g_Sprite2_ColorTable
+	.globl _g_Sprite2_Table
 	.globl _g_Sprite2_PatternTable
 
 	.globl _Sprite2_Reset
@@ -186,23 +200,30 @@ _Sprite2_HideSprites::
 ;-----------------------------------------------------------------------------
 _Sprite2_SetSprite::
 	ld	c, a			; C = sprite_no
-	ld	hl, (_g_Sprite2_SAT)
+	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
 	or	l
-	ret	z			; RAM SAT not registered
+	ret	z			; RAM table not registered
 	ld	a, c
 	cp	a, #SPRITE2_SAT_COUNT
 	ret	nc			; out of range
 
-	; DE = sprite_no * 4, HL = &RAM SAT[sprite_no]
+	; HL = &RAM SAT1[sprite_no]
+	ld	l, c
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl			; HL = sprite_no * 4
+	ld	de, #SPRITE2_TABLE_SAT1_OFFSET
+	add	hl, de
+	ex	de, hl			; DE = offset
+	ld	hl, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
+
+	; --- Write to VRAM SAT1 ---
+	ld	a, c
 	add	a, a
 	add	a, a
 	ld	e, a
-	ld	d, #0x00
-	ld	hl, (_g_Sprite2_SAT)
-	add	hl, de
-
-	; --- Write to VRAM SAT1 ---
 	ld	d, #SPRITE2_SAT1_PAGE		; DE = destLow
 	push	bc			; save sprite_no
 	push	hl			; save source pointer
@@ -217,14 +238,26 @@ _Sprite2_SetSprite::
 	inc	sp			; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
 	.endif
-	pop	hl			; restore source pointer
+	pop	hl			; discard old source
 	pop	bc			; restore sprite_no
 
-	; --- Write to VRAM SAT2 in reverse order ---
+	; --- Write to VRAM SAT2 (reverse slot) from RAM SAT2[31-sprite_no] ---
 	ld	a, #SPRITE2_SAT_COUNT-1
 	sub	a, c			; A = 31 - sprite_no
+	ld	c, a			; C = reverse index
+	ld	l, a
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl			; HL = reverse index * 4
+	ld	de, #SPRITE2_TABLE_SAT2_OFFSET
+	add	hl, de
+	ex	de, hl			; DE = offset
+	ld	hl, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
+
+	ld	a, c
 	add	a, a
-	add	a, a			; A = reverse index * 4
+	add	a, a
 	ld	e, a
 	ld	d, #SPRITE2_SAT2_PAGE		; DE = destLow
 	.ifdef USE_HMMC
@@ -315,55 +348,83 @@ Sprite2_HMMC_Transfer:
 ;-----------------------------------------------------------------------------
 ; void Sprite2_SetAllSprites(void)
 ;
-; Copy the complete RAM SAT1 and SAT2 buffers to VRAM:
-;   RAM SAT1[0..31]  -> VRAM SAT1 (0x17A00)
-;   RAM SAT2[32..63] -> VRAM SAT2 (0x17E00)
+; Copy the complete RAM sprite table to VRAM as two contiguous banks:
+;   RAM color1+SAT1 (640 bytes) -> VRAM 0x17800
+;   RAM color2+SAT2 (640 bytes) -> VRAM 0x17C00
 ;
-; Both RAM SATs are contiguous (256 bytes total), but the VRAM destinations are
-; separated by color table 2, so two VDP transfers are performed. RAM SAT2 is
-; copied as-is; call Sprite2_MirrorSAT() first if it should be the reverse of
-; SAT1. Define USE_HMMC to use the VDP HMMC command instead of
-; VDP_WriteVRAM_128K().
+; The RAM layout is packed (color1+SAT1+color2+SAT2). VRAM has a 128-byte gap
+; between SAT1 and color2, so two VDP transfers are performed.
+; Call Sprite2_MirrorSAT() first if SAT2/color2 should mirror SAT1/color1.
 ;-----------------------------------------------------------------------------
 _Sprite2_SetAllSprites::
-	ld	hl, (_g_Sprite2_SAT)
+	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
 	or	l
-	ret	z			; RAM SAT not registered
+	ret	z			; RAM table not registered
 
 	.ifdef USE_HMMC
-	; --- HMMC: copy SAT1 (128 bytes) to VRAM 0x17A00 ---
-	ld	hl, (_g_Sprite2_SAT)		; source = RAM SAT1
-	ld	de, #SPRITE2_SAT1_LO		; destLow
-	ld	bc, #SPRITE2_SAT_NX		; NX = 256 dots (128 bytes)
-	call	Sprite2_HMMC_Transfer
+	; --- HMMC: copy color1+SAT1 (640 bytes) to VRAM 0x17800 ---
+	ld	hl, (_g_Sprite2_Table)		; source = RAM color1
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a
+	push	hl				; save source
+	ld	hl, #0
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl
+	ld	hl, #SPRITE2_COLOR1_LINE
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl
+	ld	hl, #SPRITE2_SAT_NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl
+	ld	hl, #5				; 5 lines * 128 bytes = 640 bytes
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a
+	call	_VDP_CommandSetupR36
+	pop	hl				; source
+	call	_VDP_CommandWriteLoop
 
-	; --- HMMC: copy SAT2 (128 bytes) to VRAM 0x17E00 ---
-	ld	hl, (_g_Sprite2_SAT)
-	ld	bc, #SPRITE2_SAT_SIZE
-	add	hl, bc				; source = RAM SAT2
-	ld	de, #SPRITE2_SAT2_LO		; destLow
-	ld	bc, #SPRITE2_SAT_NX		; NX = 256 dots (128 bytes)
-	call	Sprite2_HMMC_Transfer
+	; --- HMMC: copy color2+SAT2 (640 bytes) to VRAM 0x17C00 ---
+	ld	hl, (_g_Sprite2_Table)
+	ld	de, #SPRITE2_TABLE_COLOR2_OFFSET
+	add	hl, de				; source = RAM color2
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a
+	push	hl
+	ld	hl, #0
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl
+	ld	hl, #SPRITE2_COLOR2_LINE
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl
+	ld	hl, #SPRITE2_SAT_NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl
+	ld	hl, #5				; 5 lines * 128 bytes = 640 bytes
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a
+	call	_VDP_CommandSetupR36
+	pop	hl
+	call	_VDP_CommandWriteLoop
 	ret
 
 	.else
-	; --- WriteVRAM: copy SAT1 (128 bytes) to VRAM 0x17A00 ---
-	ld	hl, (_g_Sprite2_SAT)		; source = RAM SAT1
-	ld	de, #SPRITE2_SAT1_LO		; destLow
-	ld	bc, #SPRITE2_SAT_SIZE
+	; --- WriteVRAM: copy color1+SAT1 (640 bytes) to VRAM 0x17800 ---
+	ld	hl, (_g_Sprite2_Table)		; source = RAM color1
+	ld	de, #SPRITE2_COLOR1_LO		; destLow
+	ld	bc, #SPRITE2_TABLE_BANK_SIZE
 	push	bc				; count argument (pushed first)
 	ld	a, #SPRITE2_VRAM_HI
 	push	af
 	inc	sp				; destHigh argument (pushed last)
 	call	_VDP_WriteVRAM_128K
 
-	; --- WriteVRAM: copy SAT2 (128 bytes) to VRAM 0x17E00 ---
-	ld	hl, (_g_Sprite2_SAT)
-	ld	bc, #SPRITE2_SAT_SIZE
-	add	hl, bc				; source = RAM SAT2
-	ld	de, #SPRITE2_SAT2_LO		; destLow
-	ld	bc, #SPRITE2_SAT_SIZE
+	; --- WriteVRAM: copy color2+SAT2 (640 bytes) to VRAM 0x17C00 ---
+	ld	hl, (_g_Sprite2_Table)
+	ld	de, #SPRITE2_TABLE_COLOR2_OFFSET
+	add	hl, de				; source = RAM color2
+	ld	de, #SPRITE2_COLOR2_LO		; destLow
+	ld	bc, #SPRITE2_TABLE_BANK_SIZE
 	push	bc				; count argument (pushed first)
 	ld	a, #SPRITE2_VRAM_HI
 	push	af
@@ -381,79 +442,92 @@ _Sprite2_SetAllSprites::
 ;-----------------------------------------------------------------------------
 _Sprite2_SetColor::
 	ld	c, a			; C = sprite_no
-	ld	hl, (_g_Sprite2_ColorTable)
+	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
 	or	l
-	ret	z			; RAM color table not registered
+	ret	z			; RAM table not registered
 	ld	a, c
 	cp	a, #SPRITE2_SAT_COUNT
 	ret	nc			; out of range
 
-	; HL = sprite_no * 16 (16-bit offset)
-	ld	h, #0x00
+	; HL = &RAM color1[sprite_no]
 	ld	l, c
+	ld	h, #0x00
 	add	hl, hl
 	add	hl, hl
 	add	hl, hl
-	add	hl, hl
+	add	hl, hl			; offset = sprite_no * 16
+	ex	de, hl			; DE = offset
+	ld	hl, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
 
-	; DE = offset, HL = &RAM color[sprite_no]
-	ld	d, h
-	ld	e, l
-	ld	hl, (_g_Sprite2_ColorTable)
-	add	hl, de
-
-	; --- Write to VRAM color table 1 ---
-	; destLow = 0x17800 + offset (low word part)
-	ld	a, d
+	; DE = destLow 0x7800 + offset
+	push	hl			; save source
+	ld	l, c
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	ld	a, h
 	add	a, #SPRITE2_COLOR1_PAGE
 	ld	d, a
+	ld	e, l
+	pop	hl			; HL = source, DE = destLow
 	push	bc			; save sprite_no
-	push	hl			; save source pointer
 	.ifdef USE_HMMC
-	ld	bc, #SPRITE2_COLOR_SIZE * 2	; NX = 32 dots (16 bytes)
+	ld	bc, #SPRITE2_COLOR_SIZE * 2
 	call	Sprite2_HMMC_Transfer
 	.else
-	ld	a, #SPRITE2_VRAM_HI
-	adc	a, #0x00		; add carry from the low-word addition
 	ld	bc, #SPRITE2_COLOR_SIZE
-	push	bc			; count argument (pushed first)
+	push	bc
+	ld	a, #SPRITE2_VRAM_HI
 	push	af
-	inc	sp			; destHigh argument (pushed last)
+	inc	sp
 	call	_VDP_WriteVRAM_128K
 	.endif
-	pop	hl			; restore source pointer
 	pop	bc			; restore sprite_no
 
-	; --- Write to VRAM color table 2 in reverse order ---
-	; DE = (31 - sprite_no) * 16 (dest offset), HL = &RAM color[sprite_no]
-	push	hl			; save source pointer
+	; --- VRAM color2[31-n] from RAM color2[31-n] ---
 	ld	a, #SPRITE2_SAT_COUNT-1
 	sub	a, c
-	ld	l, a
+	ld	b, a			; B = reverse index
+
+	; HL = &RAM color2[reverse]
+	ld	l, b
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl			; offset
+	ld	de, #SPRITE2_TABLE_COLOR2_OFFSET
+	add	hl, de
+	ex	de, hl			; DE = table offset
+	ld	hl, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
+
+	; DE = destLow 0x7C00 + reverse*16
+	push	hl
+	ld	l, b
 	ld	h, #0x00
 	add	hl, hl
 	add	hl, hl
 	add	hl, hl
 	add	hl, hl
-	ld	d, h
-	ld	e, l
-	pop	hl			; restore source pointer
-
-	; destLow = 0x17C00 + offset (low word part)
-	ld	a, d
+	ld	a, h
 	add	a, #SPRITE2_COLOR2_PAGE
 	ld	d, a
+	ld	e, l
+	pop	hl
 	.ifdef USE_HMMC
-	ld	bc, #SPRITE2_COLOR_SIZE * 2	; NX = 32 dots (16 bytes)
+	ld	bc, #SPRITE2_COLOR_SIZE * 2
 	call	Sprite2_HMMC_Transfer
 	.else
-	ld	a, #SPRITE2_VRAM_HI
-	adc	a, #0x00		; add carry from the low-word addition
 	ld	bc, #SPRITE2_COLOR_SIZE
-	push	bc			; count argument (pushed first)
+	push	bc
+	ld	a, #SPRITE2_VRAM_HI
 	push	af
-	inc	sp			; destHigh argument (pushed last)
+	inc	sp
 	call	_VDP_WriteVRAM_128K
 	.endif
 	ret
@@ -551,41 +625,86 @@ _Sprite2_SetPatterns::
 ; Copy RAM SAT1[0..31] to RAM SAT2[31..0] (reverse order).
 ;-----------------------------------------------------------------------------
 _Sprite2_MirrorSAT::
-	ld	hl, (_g_Sprite2_SAT)
+	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
 	or	l
-	ret	z			; RAM SAT not registered
+	ret	z			; RAM table not registered
 
+	; Mirror color table: color1[i] -> color2[31-i]
 	ld	b, #SPRITE2_SAT_COUNT
-.mirror_loop:
-	; HL = &SAT1[32-B]
+.mirror_color_loop:
+	push	bc
 	ld	a, #SPRITE2_SAT_COUNT
 	sub	a, b
+	ld	c, a			; C = i
+
+	; HL = source &color1[i]
+	ld	l, c
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl			; i * 16
+	ld	de, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
+	push	hl
+
+	; DE = dest &color2[31-i]
+	ld	a, #SPRITE2_SAT_COUNT-1
+	sub	a, c
 	ld	l, a
+	ld	h, #0x00
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl
+	add	hl, hl			; (31-i) * 16
+	ld	de, #SPRITE2_TABLE_COLOR2_OFFSET
+	add	hl, de
+	ld	de, (_g_Sprite2_Table)
+	add	hl, de			; HL = dest
+	ex	de, hl			; DE = dest
+	pop	hl			; HL = source
+	ld	bc, #SPRITE2_COLOR_SIZE
+	ldir
+	pop	bc
+	djnz	.mirror_color_loop
+
+	; Mirror SAT: sat1[i] -> sat2[31-i]
+	ld	b, #SPRITE2_SAT_COUNT
+.mirror_sat_loop:
+	push	bc
+	ld	a, #SPRITE2_SAT_COUNT
+	sub	a, b
+	ld	c, a			; C = i
+
+	; HL = source &sat1[i]
+	ld	l, c
 	ld	h, #0x00
 	add	hl, hl
 	add	hl, hl			; i * 4
-	ld	de, (_g_Sprite2_SAT)
-	add	hl, de			; HL = source entry
+	ld	de, #SPRITE2_TABLE_SAT1_OFFSET
+	add	hl, de
+	ld	de, (_g_Sprite2_Table)
+	add	hl, de			; HL = source
 	push	hl
 
-	; HL = &SAT2[B-1] (RAM index 32 + (B-1))
-	ld	a, b
-	add	a, #SPRITE2_SAT_COUNT-1
+	; DE = dest &sat2[31-i]
+	ld	a, #SPRITE2_SAT_COUNT-1
+	sub	a, c
 	ld	l, a
 	ld	h, #0x00
 	add	hl, hl
-	add	hl, hl			; destination index * 4
-	ld	de, (_g_Sprite2_SAT)
-	add	hl, de			; HL = destination entry
-	pop	de			; DE = source entry
-	ex	de, hl			; HL = source, DE = destination
-
-	push	bc			; save loop counter
+	add	hl, hl			; (31-i) * 4
+	ld	de, #SPRITE2_TABLE_SAT2_OFFSET
+	add	hl, de
+	ld	de, (_g_Sprite2_Table)
+	add	hl, de			; HL = dest
+	ex	de, hl			; DE = dest
+	pop	hl			; HL = source
 	ld	bc, #SPRITE2_SAT_ENTRY_SIZE
 	ldir
 	pop	bc
-	djnz	.mirror_loop
+	djnz	.mirror_sat_loop
 	ret
 
 ;-----------------------------------------------------------------------------

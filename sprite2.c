@@ -13,22 +13,16 @@
 // INTERNAL STATE (accessed by sprite2_asm.asm)
 //-----------------------------------------------------------------------------
 
-SAT_Sprite* g_Sprite2_SAT = NULL;		// Back-to-back RAM SATs: [0..31]=SAT1, [32..63]=SAT2
-u8* g_Sprite2_ColorTable = NULL;		// RAM color table (32 * SPRITE2_COLOR_SIZE bytes)
-u8* g_Sprite2_PatternTable = NULL;		// RAM pattern table (pattern_no * SPRITE2_PATTERN_SIZE bytes)
+Sprite2_Table* g_Sprite2_Table = NULL;	// RAM table: color1+SAT1+color2+SAT2
+u8* g_Sprite2_PatternTable = NULL;		// RAM pattern table
 
 //-----------------------------------------------------------------------------
 // SIMPLE C API
 //-----------------------------------------------------------------------------
 
-void Sprite2_SetSAT(SAT_Sprite* sat)
+void Sprite2_SetTable(Sprite2_Table* table)
 {
-	g_Sprite2_SAT = sat;
-}
-
-void Sprite2_SetColorTable(u8* address)
-{
-	g_Sprite2_ColorTable = address;
+	g_Sprite2_Table = table;
 }
 
 void Sprite2_SetPatternTable(u8* address)

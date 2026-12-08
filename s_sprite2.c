@@ -74,8 +74,7 @@ static const u8 g_SpritePattern[SPRITE2_PATTERN_SIZE] =
 // GLOBALS
 //-----------------------------------------------------------------------------
 
-static SAT_Sprite g_SAT[SPRITE2_SAT_COUNT * 2];		// Back-to-back: SAT1 then SAT2
-static u8 g_SpriteColor[SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE];
+static Sprite2_Table g_SpriteTable;		// color1 + SAT1 + color2 + SAT2
 static u8 g_SpritePatternTable[SPRITE2_PATTERN_SIZE];
 static u8 g_VBlank;
 static u8 g_CurrentSprite;
@@ -118,17 +117,18 @@ static void DrawStatus()
 	Print_DrawIntAt(128, 80, g_SpriteCount);
 	Print_DrawTextAt(8, 88,  "X:      Y:      ");
 	Print_DrawTextAt(24, 88, "    ");
-	Print_DrawIntAt(24, 88, g_SAT[g_CurrentSprite].x);
+	Print_DrawIntAt(24, 88, g_SpriteTable.sat1[g_CurrentSprite].x);
 	Print_DrawTextAt(72, 88, "    ");
-	Print_DrawIntAt(72, 88, g_SAT[g_CurrentSprite].y);
+	Print_DrawIntAt(72, 88, g_SpriteTable.sat1[g_CurrentSprite].y);
 }
 
 static void CreateSprite(u8 idx)
 {
-	g_SAT[idx].x = (u8)(8 + ((idx % 9) * 27));
-	g_SAT[idx].y = (u8)(SPRITE_Y + ((idx / 9) * 20));
-	g_SAT[idx].pattern = SPRITE_PATTERN;
-	g_SAT[idx].unused = 0;
+	g_SpriteTable.sat1[idx].x = (u8)(8 + ((idx % 9) * 27));
+	g_SpriteTable.sat1[idx].y = (u8)(SPRITE_Y + ((idx / 9) * 20));
+	g_SpriteTable.sat1[idx].pattern = SPRITE_PATTERN;
+	g_SpriteTable.sat1[idx].unused = 0;
+	Sprite2_MirrorSAT();
 	Sprite2_SetSprite(idx);
 }
 
@@ -159,23 +159,26 @@ void main()
 	VDP_SetSpriteFlag(VDP_SPRITE_SIZE_16);
 
 	// Initialize RAM buffers
-	for (u8 i = 0; i < SPRITE2_SAT_COUNT * 2; ++i)
+	for (u8 i = 0; i < SPRITE2_SAT_COUNT; ++i)
 	{
-		g_SAT[i].y = VDP_SPRITE_HIDE;
-		g_SAT[i].x = 0;
-		g_SAT[i].pattern = 0;
-		g_SAT[i].unused = 0;
+		g_SpriteTable.sat1[i].y = VDP_SPRITE_HIDE;
+		g_SpriteTable.sat1[i].x = 0;
+		g_SpriteTable.sat1[i].pattern = 0;
+		g_SpriteTable.sat1[i].unused = 0;
+		g_SpriteTable.sat2[i] = g_SpriteTable.sat1[i];
 	}
 
-	for (u16 i = 0; i < (u16)(SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE); ++i)
-		g_SpriteColor[i] = SPRITE_COLOR;
+	for (u16 i = 0; i < (u16)SPRITE2_COLOR_TABLE_SIZE; ++i)
+	{
+		g_SpriteTable.color1[i] = SPRITE_COLOR;
+		g_SpriteTable.color2[i] = SPRITE_COLOR;
+	}
 
 	for (u8 i = 0; i < SPRITE2_PATTERN_SIZE; ++i)
 		g_SpritePatternTable[i] = g_SpritePattern[i];
 
 	// Register RAM tables
-	Sprite2_SetSAT(g_SAT);
-	Sprite2_SetColorTable(g_SpriteColor);
+	Sprite2_SetTable(&g_SpriteTable);
 	Sprite2_SetPatternTable(g_SpritePatternTable);
 
 	// Set all sprites to y=213
@@ -214,22 +217,22 @@ void main()
 		// Move current sprite
 		if (Keyboard_IsKeyPressed(KEY_LEFT))
 		{
-			g_SAT[g_CurrentSprite].x -= SPRITE_MOVE_STEP;
+			g_SpriteTable.sat1[g_CurrentSprite].x -= SPRITE_MOVE_STEP;
 			changed = TRUE;
 		}
 		if (Keyboard_IsKeyPressed(KEY_RIGHT))
 		{
-			g_SAT[g_CurrentSprite].x += SPRITE_MOVE_STEP;
+			g_SpriteTable.sat1[g_CurrentSprite].x += SPRITE_MOVE_STEP;
 			changed = TRUE;
 		}
 		if (Keyboard_IsKeyPressed(KEY_UP))
 		{
-			g_SAT[g_CurrentSprite].y -= SPRITE_MOVE_STEP;
+			g_SpriteTable.sat1[g_CurrentSprite].y -= SPRITE_MOVE_STEP;
 			changed = TRUE;
 		}
 		if (Keyboard_IsKeyPressed(KEY_DOWN))
 		{
-			g_SAT[g_CurrentSprite].y += SPRITE_MOVE_STEP;
+			g_SpriteTable.sat1[g_CurrentSprite].y += SPRITE_MOVE_STEP;
 			changed = TRUE;
 		}
 
@@ -266,6 +269,7 @@ void main()
 
 		if (changed)
 		{
+			Sprite2_MirrorSAT();
 			Sprite2_SetSprite(g_CurrentSprite);
 			DrawStatus();
 		}
