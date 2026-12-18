@@ -1,4 +1,4 @@
-- [ ] Add sprite color tables to the structure and transform it in a continuos RAM representation of VRAM;
+- [x] Add sprite color tables to the structure and transform it in a continuos RAM representation of VRAM;
 
 Sprite Color Table 1 (SCT1)
 Sprite Color Table 2 (SCT2)
