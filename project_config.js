@@ -329,8 +329,8 @@ Verbose = true;
 //-------------------------------------------------------------------------------
 // General options
 
-// EmulMachine    = true;				//-- Force the MSX version of the emulated machine (boolean)
-// Emul60Hz       = false;				//-- Force the emulated machine to be at 60 Hz (boolean)
+EmulMachine    = true;				//-- Force the MSX version of the emulated machine (boolean)
+Emul60Hz       = true;				//-- Force the emulated machine to be at 60 Hz (boolean)
 // EmulFullScreen = false;				//-- Force the emulator to start in fullscreen mode (boolean)
 // EmulMute       = false;				//-- Disable emulator sound (boolean)
 EmulDebug      = true;				//-- Start emulator debugger with program launch (boolean)
