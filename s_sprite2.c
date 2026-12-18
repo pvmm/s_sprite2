@@ -129,7 +129,7 @@ static void CreateSprite(u8 idx)
 	g_SpriteTable.sat1[idx].pattern = SPRITE_PATTERN;
 	g_SpriteTable.sat1[idx].unused = 0;
 	Sprite2_MirrorSAT();
-	Sprite2_SetSprite(idx);
+	Sprite2_UpdateSprite(idx);
 }
 
 //-----------------------------------------------------------------------------
@@ -185,8 +185,8 @@ void main()
 	Sprite2_HideAllSprites();
 
 	// Reset both VRAM SATs and upload sprite data
-	Sprite2_SetPattern(SPRITE_PATTERN);
-	Sprite2_SetColors(0, SPRITE2_SAT_COUNT);
+	Sprite2_UpdatePattern(SPRITE_PATTERN);
+	Sprite2_UpdateColors(0, SPRITE2_SAT_COUNT);
 
 	// Create initial sprites on the same line
 	g_CurrentSprite = 0;
@@ -269,8 +269,7 @@ void main()
 
 		if (changed)
 		{
-			Sprite2_MirrorSAT();
-			Sprite2_SetSprite(g_CurrentSprite);
+			Sprite2_UpdateSprite(g_CurrentSprite);
 			DrawStatus();
 		}
 

@@ -44,6 +44,7 @@
 #else
 	#define SPRITE2_PATTERN_SIZE	8
 #endif
+#define SPRITE2_PATTERN_TABLE_SIZE	(256 * 8) // 2 KB sprite pattern generator table
 
 // RAM/VRAM sprite table layout offsets (relative to table base)
 #define SPRITE2_TABLE_COLOR1_OFFSET	0
@@ -97,28 +98,31 @@ void Sprite2_HideSprites(u8 sprite_no, u8 count);
 void Sprite2_HideAllSprites(void);
 
 // Copy sprite entry from RAM SAT1 to VRAM SAT1[sprite_no] and VRAM SAT2[31-sprite_no].
-void Sprite2_SetSprite(u8 sprite_no);
+void Sprite2_UpdateSprite(u8 sprite_no);
 
 // Copy a range of sprite entries from RAM SAT1 to both VRAM SATs.
-void Sprite2_SetSprites(u8 sprite_no, u8 count);
+void Sprite2_UpdateSprites(u8 sprite_no, u8 count);
 
 // Copy the complete RAM sprite table to VRAM (color1+SAT1+color2+SAT2).
 // The RAM table is copied as-is (single contiguous block at 0x17800).
 // Call Sprite2_MirrorSAT() first if SAT2/color2 should mirror SAT1/color1.
 // Define USE_HMMC in sprite2_asm.asm to use VDP HMMC instead of VDP_WriteVRAM_128K().
-void Sprite2_SetAllSprites(void);
+void Sprite2_UpdateAllSprites(void);
 
 // Copy sprite color from RAM table to VRAM color table 1[sprite_no] and 2[31-sprite_no].
-void Sprite2_SetColor(u8 sprite_no);
+void Sprite2_UpdateColor(u8 sprite_no);
 
 // Copy a range of sprite colors from RAM table to both VRAM color tables.
-void Sprite2_SetColors(u8 sprite_no, u8 count);
+void Sprite2_UpdateColors(u8 sprite_no, u8 count);
 
 // Copy sprite pattern from RAM pattern table to VRAM pattern table.
-void Sprite2_SetPattern(u8 pattern_no);
+void Sprite2_UpdatePattern(u8 pattern_no);
 
 // Copy a range of sprite patterns from RAM to VRAM pattern table.
-void Sprite2_SetPatterns(u8 pattern_no, u8 count);
+void Sprite2_UpdatePatterns(u8 pattern_no, u8 count);
+
+// Copy the full RAM sprite pattern table (2 KB) to VRAM pattern table.
+void Sprite2_UpdateAllPatterns(void);
 
 // Copy RAM SAT1/color1 to RAM SAT2/color2 in reverse order.
 void Sprite2_MirrorSAT(void);

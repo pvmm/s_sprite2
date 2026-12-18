@@ -12,7 +12,7 @@
 	.optsdcc -mz80 sdcccall(1)
 
 ; Uncomment the following line to upload sprite data with the VDP HMMC command
-; instead of VDP_WriteVRAM_128K() in SetSprite/SetColor/SetPattern/SetAllSprites.
+; instead of VDP_WriteVRAM_128K() in UpdateSprite/UpdateSprites/UpdateColor/UpdateColors/UpdatePattern/UpdatePatterns/UpdateAllSprites.
 ;.define USE_HMMC
 
 ;-----------------------------------------------------------------------------
@@ -33,10 +33,12 @@ SPRITE2_VRAM_HI		= 0x01		; All tables live in VRAM page 1
 
 ; Full 17-bit addresses and SCREEN5 line numbers (128 bytes per line) used by
 ; the HMMC upload path. The line number is the VRAM address divided by 128.
+SPRITE2_PATTERN_ADDR	= 0x17000
 SPRITE2_COLOR1_ADDR	= 0x17800
 SPRITE2_SAT1_ADDR	= 0x17A00
 SPRITE2_COLOR2_ADDR	= 0x17C00
 SPRITE2_SAT2_ADDR	= 0x17E00
+SPRITE2_PATTERN_LINE	= SPRITE2_PATTERN_ADDR / 128	; 0x02E0
 SPRITE2_COLOR1_LINE	= SPRITE2_COLOR1_ADDR / 128	; 0x02F0
 SPRITE2_SAT1_LINE	= SPRITE2_SAT1_ADDR / 128	; 0x02F4
 SPRITE2_COLOR2_LINE	= SPRITE2_COLOR2_ADDR / 128	; 0x02F8
@@ -51,6 +53,7 @@ SPRITE2_SAT_SIZE	= SPRITE2_SAT_COUNT * SPRITE2_SAT_ENTRY_SIZE
 SPRITE2_COLOR_SIZE	= 16
 SPRITE2_COLOR_TABLE_SIZE = SPRITE2_SAT_COUNT * SPRITE2_COLOR_SIZE
 SPRITE2_PATTERN_SIZE	= 32
+SPRITE2_PATTERN_TABLE_SIZE = 256 * 8	; 2 KB pattern generator table
 
 ; RAM sprite table offsets (color1 + SAT1 + color2 + SAT2, packed)
 SPRITE2_TABLE_COLOR1_OFFSET	= 0
@@ -93,16 +96,17 @@ SPRITE2_SAT_NX		= 256
 	.globl _Sprite2_Reset
 	.globl _Sprite2_HideSprite
 	.globl _Sprite2_HideSprites
-	.globl _Sprite2_SetSprite
-	.globl _Sprite2_SetSprites
-	.globl _Sprite2_SetColor
-	.globl _Sprite2_SetColors
-	.globl _Sprite2_SetPattern
-	.globl _Sprite2_SetPatterns
+	.globl _Sprite2_UpdateSprite
+	.globl _Sprite2_UpdateSprites
+	.globl _Sprite2_UpdateColor
+	.globl _Sprite2_UpdateColors
+	.globl _Sprite2_UpdatePattern
+	.globl _Sprite2_UpdatePatterns
+	.globl _Sprite2_UpdateAllPatterns
 	.globl _Sprite2_MirrorSAT
 	.globl _Sprite2_UseSAT1
 	.globl _Sprite2_UseSAT2
-	.globl _Sprite2_SetAllSprites
+	.globl _Sprite2_UpdateAllSprites
 
 	.ifdef USE_HMMC
 	.globl _g_VDP_Command
@@ -192,13 +196,13 @@ _Sprite2_HideSprites::
 	ret
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetSprite(u8 sprite_no)
+; void Sprite2_UpdateSprite(u8 sprite_no)
 ;
 ; Copy RAM SAT1[sprite_no] to:
 ;   VRAM SAT1[sprite_no]
 ;   VRAM SAT2[31-sprite_no]
 ;-----------------------------------------------------------------------------
-_Sprite2_SetSprite::
+_Sprite2_UpdateSprite::
 	ld	c, a			; C = sprite_no
 	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
@@ -274,11 +278,11 @@ _Sprite2_SetSprite::
 	ret
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetSprites(u8 sprite_no, u8 count)
+; void Sprite2_UpdateSprites(u8 sprite_no, u8 count)
 ;
 ; Copy 'count' consecutive RAM SAT entries, stopping at the last SAT entry.
 ;-----------------------------------------------------------------------------
-_Sprite2_SetSprites::
+_Sprite2_UpdateSprites::
 	ld	c, a			; C = first sprite number
 	ld	b, l			; B = count
 	ld	a, b
@@ -289,7 +293,7 @@ _Sprite2_SetSprites::
 	cp	a, #SPRITE2_SAT_COUNT
 	ret	nc			; past the last sprite
 	push	bc
-	call	_Sprite2_SetSprite
+	call	_Sprite2_UpdateSprite
 	pop	bc
 	inc	c
 	djnz	.set_loop
@@ -346,7 +350,7 @@ Sprite2_HMMC_Transfer:
 	.endif
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetAllSprites(void)
+; void Sprite2_UpdateAllSprites(void)
 ;
 ; Copy the complete RAM sprite table to VRAM as two contiguous banks:
 ;   RAM color1+SAT1 (640 bytes) -> VRAM 0x17800
@@ -356,7 +360,7 @@ Sprite2_HMMC_Transfer:
 ; between SAT1 and color2, so two VDP transfers are performed.
 ; Call Sprite2_MirrorSAT() first if SAT2/color2 should mirror SAT1/color1.
 ;-----------------------------------------------------------------------------
-_Sprite2_SetAllSprites::
+_Sprite2_UpdateAllSprites::
 	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
 	or	l
@@ -434,13 +438,13 @@ _Sprite2_SetAllSprites::
 	.endif
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetColor(u8 sprite_no)
+; void Sprite2_UpdateColor(u8 sprite_no)
 ;
 ; Copy RAM color block[sprite_no] to:
 ;   VRAM color table 1[sprite_no]
 ;   VRAM color table 2[31-sprite_no]
 ;-----------------------------------------------------------------------------
-_Sprite2_SetColor::
+_Sprite2_UpdateColor::
 	ld	c, a			; C = sprite_no
 	ld	hl, (_g_Sprite2_Table)
 	ld	a, h
@@ -533,11 +537,11 @@ _Sprite2_SetColor::
 	ret
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetColors(u8 sprite_no, u8 count)
+; void Sprite2_UpdateColors(u8 sprite_no, u8 count)
 ;
 ; Copy 'count' consecutive RAM color blocks, stopping at the last SAT entry.
 ;-----------------------------------------------------------------------------
-_Sprite2_SetColors::
+_Sprite2_UpdateColors::
 	ld	c, a			; C = first sprite number
 	ld	b, l			; B = count
 	ld	a, b
@@ -548,18 +552,18 @@ _Sprite2_SetColors::
 	cp	a, #SPRITE2_SAT_COUNT
 	ret	nc			; past the last sprite
 	push	bc
-	call	_Sprite2_SetColor
+	call	_Sprite2_UpdateColor
 	pop	bc
 	inc	c
 	djnz	.color_loop
 	ret
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetPattern(u8 pattern_no)
+; void Sprite2_UpdatePattern(u8 pattern_no)
 ;
 ; Copy one pattern from RAM to the VRAM pattern table.
 ;-----------------------------------------------------------------------------
-_Sprite2_SetPattern::
+_Sprite2_UpdatePattern::
 	ld	c, a			; C = pattern_no
 	ld	hl, (_g_Sprite2_PatternTable)
 	ld	a, h
@@ -600,11 +604,11 @@ _Sprite2_SetPattern::
 	ret
 
 ;-----------------------------------------------------------------------------
-; void Sprite2_SetPatterns(u8 pattern_no, u8 count)
+; void Sprite2_UpdatePatterns(u8 pattern_no, u8 count)
 ;
 ; Copy 'count' consecutive patterns from RAM to the VRAM pattern table.
 ;-----------------------------------------------------------------------------
-_Sprite2_SetPatterns::
+_Sprite2_UpdatePatterns::
 	ld	c, a			; C = first pattern number
 	ld	b, l			; B = count
 	ld	a, b
@@ -613,11 +617,54 @@ _Sprite2_SetPatterns::
 .pattern_loop:
 	ld	a, c
 	push	bc
-	call	_Sprite2_SetPattern
+	call	_Sprite2_UpdatePattern
 	pop	bc
 	inc	c
 	djnz	.pattern_loop
 	ret
+
+;-----------------------------------------------------------------------------
+; void Sprite2_UpdateAllPatterns(void)
+;
+; Copy the full RAM pattern table (2 KB) to VRAM pattern table at 0x17000.
+;-----------------------------------------------------------------------------
+_Sprite2_UpdateAllPatterns::
+	ld	hl, (_g_Sprite2_PatternTable)
+	ld	a, h
+	or	l
+	ret	z			; RAM pattern table not registered
+
+	.ifdef USE_HMMC
+	ld	a, (hl)
+	ld	(_g_VDP_Command + VDP_CMD_CLR), a
+	push	hl				; save source
+	ld	hl, #0
+	ld	(_g_VDP_Command + VDP_CMD_DX), hl
+	ld	hl, #SPRITE2_PATTERN_LINE
+	ld	(_g_VDP_Command + VDP_CMD_DY), hl
+	ld	hl, #SPRITE2_SAT_NX
+	ld	(_g_VDP_Command + VDP_CMD_NX), hl
+	ld	hl, #16				; 16 lines * 128 bytes = 2048 bytes
+	ld	(_g_VDP_Command + VDP_CMD_NY), hl
+	xor	a
+	ld	(_g_VDP_Command + VDP_CMD_ARG), a
+	ld	a, #VDP_CMD_HMMC
+	ld	(_g_VDP_Command + VDP_CMD_CMD), a
+	call	_VDP_CommandSetupR36
+	pop	hl				; source
+	call	_VDP_CommandWriteLoop
+	ret
+
+	.else
+	ld	de, #SPRITE2_PATTERN_LO		; destLow
+	ld	bc, #SPRITE2_PATTERN_TABLE_SIZE
+	push	bc				; count argument (pushed first)
+	ld	a, #SPRITE2_VRAM_HI
+	push	af
+	inc	sp				; destHigh argument (pushed last)
+	call	_VDP_WriteVRAM_128K
+	ret
+	.endif
 
 ;-----------------------------------------------------------------------------
 ; void Sprite2_MirrorSAT(void)
